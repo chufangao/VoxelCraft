@@ -1,0 +1,5 @@
+{
+  "name": "React Voxel Craft",
+  "description": "A 3D Minecraft-inspired creative mode clone built with React, Three.js, and Tailwind CSS. Players can fly through a procedurally generated world, break blocks, and place new ones. The game features a block selection hotbar and persists the world state in the browser's local storage.",
+  "requestFramePermissions": []
+}
