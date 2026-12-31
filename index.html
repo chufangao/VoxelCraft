@@ -1,29 +1,193 @@
-
 <!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>React Voxel Craft</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-  <script type="importmap">
-{
-  "imports": {
-    "react": "https://aistudiocdn.com/react@^19.2.0",
-    "react-dom/": "https://aistudiocdn.com/react-dom@^19.2.0/",
-    "react/": "https://aistudiocdn.com/react@^19.2.0/",
-    "three": "https://aistudiocdn.com/three@^0.181.0",
-    "@react-three/drei": "https://aistudiocdn.com/@react-three/drei@^10.7.6",
-    "zustand": "https://aistudiocdn.com/zustand@^5.0.8",
-    "@react-three/fiber": "https://aistudiocdn.com/@react-three/fiber@^9.4.0",
-    "noisejs": "https://aistudiocdn.com/noisejs@^2.1.0"
-  }
-}
-</script>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>VoxelCraft — Zero-Dependency Minecraft Clone</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%2379553a'/%3E%3Crect width='16' height='5' fill='%2359a838'/%3E%3Crect x='2' y='5' width='3' height='2' fill='%2359a838'/%3E%3Crect x='9' y='5' width='4' height='2' fill='%2359a838'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="style.css" />
 </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/index.tsx"></script>
-  </body>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Screen Overlays -->
+  <div id="underwater-overlay" class="screen-fx hidden"></div>
+  <div id="hurt-overlay" class="screen-fx hidden"></div>
+  <div id="crosshair" class="hidden">+</div>
+
+  <!-- F3 Debug HUD -->
+  <div id="debug-hud" class="hidden"></div>
+
+  <!-- Toast / Status Banner -->
+  <div id="toast" class="hidden"></div>
+
+  <!-- Bottom HUD: Survival Bars + Hotbar -->
+  <div id="hud" class="hidden">
+    <div id="item-label"></div>
+    <div id="status-bars">
+      <div id="hearts-bar" class="stat-row"></div>
+      <div id="right-bars">
+        <div id="air-bar" class="stat-row hidden"></div>
+        <div id="hunger-bar" class="stat-row"></div>
+      </div>
+    </div>
+    <div id="hotbar"></div>
+    <div id="hud-hints">
+      <span>WASD Move</span>
+      <span>Space Jump / 2× Fly</span>
+      <span>Shift Sneak</span>
+      <span>E Inventory</span>
+      <span>F3 Debug</span>
+      <span>Esc Menu</span>
+    </div>
+  </div>
+
+  <!-- Title Screen -->
+  <div id="title-screen" class="modal-backdrop">
+    <div class="title-box">
+      <div class="logo-wrap">
+        <h1 class="game-logo">VOXELCRAFT</h1>
+        <div class="splash-text" id="splash-text">100% Zero Dependencies!</div>
+      </div>
+      <p class="subtitle">Pure WebGL2 Voxel Sandbox — Infinite Biomes, Caves, Lighting, Crafting &amp; Mobs</p>
+
+      <div class="mode-toggle-group">
+        <button id="btn-mode-survival" class="mc-btn active" data-mode="survival">Survival Mode</button>
+        <button id="btn-mode-creative" class="mc-btn" data-mode="creative">Creative Mode</button>
+      </div>
+
+      <div class="seed-row">
+        <label for="seed-input">World Seed</label>
+        <input id="seed-input" type="text" placeholder="Random seed..." maxlength="24" />
+        <button id="btn-random-seed" class="mc-btn small" title="Generate Random Seed">🎲</button>
+      </div>
+
+      <div class="title-actions">
+        <button id="btn-play" class="mc-btn primary large">Play New World</button>
+        <button id="btn-continue" class="mc-btn large hidden">Continue Saved World</button>
+      </div>
+
+      <div class="controls-preview">
+        <div><b>WASD</b> Move &bull; <b>Mouse</b> Look &bull; <b>Left/Right Click</b> Mine / Place</div>
+        <div><b>1-9 / Scroll</b> Hotbar &bull; <b>E</b> Inventory &amp; Crafting &bull; <b>Q</b> Drop &bull; <b>M</b> Mode</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pause Menu -->
+  <div id="pause-menu" class="modal-backdrop hidden">
+    <div class="panel pause-panel">
+      <h2>Game Paused</h2>
+      <div class="pause-grid">
+        <button id="btn-resume" class="mc-btn primary span-2">Back to Game</button>
+        <button id="btn-toggle-mode" class="mc-btn">Mode: Survival</button>
+        <button id="btn-save-world" class="mc-btn">Save World</button>
+      </div>
+
+      <div class="settings-section">
+        <div class="setting-row">
+          <label for="opt-render-dist">Render Distance: <span id="val-render-dist">6</span> chunks</label>
+          <input id="opt-render-dist" type="range" min="3" max="10" step="1" value="6" />
+        </div>
+        <div class="setting-row">
+          <label for="opt-fov">Field of View: <span id="val-fov">75</span>°</label>
+          <input id="opt-fov" type="range" min="60" max="100" step="1" value="75" />
+        </div>
+        <div class="setting-row">
+          <label for="opt-sens">Mouse Sensitivity: <span id="val-sens">1.0</span>×</label>
+          <input id="opt-sens" type="range" min="0.3" max="2.5" step="0.1" value="1.0" />
+        </div>
+        <div class="setting-row">
+          <label for="opt-volume">Audio Volume: <span id="val-volume">60</span>%</label>
+          <input id="opt-volume" type="range" min="0" max="100" step="5" value="60" />
+        </div>
+        <div class="setting-row inline-toggle">
+          <label for="opt-music">Ambient Music</label>
+          <input id="opt-music" type="checkbox" checked />
+        </div>
+      </div>
+
+      <div class="time-section">
+        <span>Set Time:</span>
+        <button class="mc-btn small time-btn" data-time="0.05">Dawn</button>
+        <button class="mc-btn small time-btn" data-time="0.25">Noon</button>
+        <button class="mc-btn small time-btn" data-time="0.52">Sunset</button>
+        <button class="mc-btn small time-btn" data-time="0.78">Night</button>
+      </div>
+
+      <div class="pause-footer">
+        <button id="btn-respawn" class="mc-btn">Teleport to Spawn</button>
+        <button id="btn-title" class="mc-btn danger">Save &amp; Quit to Title</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Inventory & Crafting Modal -->
+  <div id="inventory-modal" class="modal-backdrop hidden">
+    <div class="panel inv-panel">
+      <div class="inv-header">
+        <h2 id="inv-title">Inventory &amp; Crafting</h2>
+        <button id="btn-close-inv" class="mc-btn small">✕</button>
+      </div>
+
+      <!-- Survival Crafting Section -->
+      <div id="survival-crafting-view">
+        <div class="crafting-top">
+          <div class="craft-area">
+            <div class="section-label" id="craft-grid-label">Crafting (2×2)</div>
+            <div class="craft-row">
+              <div id="craft-grid" class="slot-grid grid-2"></div>
+              <div class="craft-arrow">➜</div>
+              <div id="craft-output" class="inv-slot output-slot"></div>
+            </div>
+          </div>
+          <div class="recipe-book">
+            <div class="section-label">Quick Craft Recipes</div>
+            <div id="recipe-list" class="recipe-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Creative Catalog Section -->
+      <div id="creative-catalog-view" class="hidden">
+        <div class="section-label">Creative Catalog — Click to add to Hotbar / Cursor</div>
+        <div id="creative-grid" class="slot-grid creative-grid"></div>
+      </div>
+
+      <div class="section-label">Inventory</div>
+      <div id="inv-main-grid" class="slot-grid grid-9"></div>
+
+      <div class="section-label">Hotbar</div>
+      <div id="inv-hotbar-grid" class="slot-grid grid-9"></div>
+    </div>
+    <div id="cursor-item" class="hidden"></div>
+  </div>
+
+  <!-- Death Overlay -->
+  <div id="death-screen" class="modal-backdrop death-bg hidden">
+    <div class="panel death-panel">
+      <h2>You Died!</h2>
+      <p id="death-reason">You fell from a high place</p>
+      <div class="death-actions">
+        <button id="btn-death-respawn" class="mc-btn primary large">Respawn</button>
+        <button id="btn-death-title" class="mc-btn large">Title Screen</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Core Modules (Ordered classic scripts — works on both HTTP and file://) -->
+  <script defer src="src/math.js"></script>
+  <script defer src="src/noise.js"></script>
+  <script defer src="src/blocks.js"></script>
+  <script defer src="src/textures.js"></script>
+  <script defer src="src/audio.js"></script>
+  <script defer src="src/world.js"></script>
+  <script defer src="src/mesher.js"></script>
+  <script defer src="src/mobs.js"></script>
+  <script defer src="src/renderer.js"></script>
+  <script defer src="src/crafting.js"></script>
+  <script defer src="src/player.js"></script>
+  <script defer src="src/ui.js"></script>
+  <script defer src="src/main.js"></script>
+</body>
 </html>
