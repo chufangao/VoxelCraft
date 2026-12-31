@@ -206,58 +206,254 @@
       }
     }
 
-    // Subtle procedural liminal space ambience ('hum' | 'echo' | 'dream')
-    updateLiminalAmbient(dt, mode) {
+    _connectPanned(node, pan = 0) {
+      if (this.ctx && typeof this.ctx.createStereoPanner === 'function' && pan !== 0) {
+        const panner = this.ctx.createStereoPanner();
+        panner.pan.value = Math.max(-1, Math.min(1, pan));
+        node.connect(panner);
+        panner.connect(this.masterGain);
+        return;
+      }
+      node.connect(this.masterGain);
+    }
+
+    playFlashlightClick() {
+      this._playTone(1350, 720, 0.03, 'square', 0.08);
+      this._playNoise(0.025, 3200, 'highpass', 0.09);
+    }
+
+    playHeartbeat(intensity = 0.5) {
+      if (!this.ctx || this.volume <= 0.001) return;
+      const vol = 0.14 + intensity * 0.28;
+      this._playTone(62, 30, 0.16, 'sine', vol);
+      setTimeout(() => this._playTone(54, 26, 0.19, 'sine', vol * 0.78), 165);
+    }
+
+    playHorrorStinger(heavy = false) {
+      if (!this.ctx || this.volume <= 0.001) return;
+      const now = this.ctx.currentTime;
+      // Classic dissonant horror film screech (minor second / tritone sawtooth cluster + static burst)
+      const freqs = heavy ? [622, 659, 932, 1244] : [466, 494, 698];
+      for (let i = 0; i < freqs.length; i++) {
+        const osc = this.ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(freqs[i], now);
+        osc.frequency.exponentialRampToValueAtTime(freqs[i] * 0.86, now + (heavy ? 1.1 : 0.7));
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = 1400;
+        filter.Q.value = 1.6;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(heavy ? 0.11 : 0.065, now + 0.025);
+        g.gain.exponentialRampToValueAtTime(0.0005, now + (heavy ? 1.2 : 0.75));
+        osc.connect(filter);
+        filter.connect(g);
+        this._connectPanned(g, (i % 2 === 0 ? -0.35 : 0.35));
+        osc.start(now);
+        osc.stop(now + 1.25);
+      }
+      this._playNoise(heavy ? 0.42 : 0.22, 1800, 'bandpass', heavy ? 0.32 : 0.16, 1.1);
+      this._playTone(92, 32, 0.55, 'sine', heavy ? 0.32 : 0.18);
+    }
+
+    playPowerOutage(restoring = false) {
+      if (!this.ctx || this.volume <= 0.001) return;
+      if (restoring) {
+        this._playNoise(0.06, 1600, 'bandpass', 0.18, 2.0);
+        this._playTone(55, 120, 0.28, 'sawtooth', 0.08);
+      } else {
+        // Heavy breaker CLUNK + winding down hum
+        this._playNoise(0.09, 900, 'lowpass', 0.28);
+        this._playTone(120, 34, 0.45, 'sawtooth', 0.14);
+      }
+    }
+
+    playDistantSlam(pan = 0) {
+      if (!this.ctx || !this.noiseBuffer || this.volume <= 0.001) return;
+      const now = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(420, now);
+      filter.frequency.exponentialRampToValueAtTime(95, now + 0.65);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.32, now + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0006, now + 0.72);
+      src.connect(filter);
+      filter.connect(g);
+      this._connectPanned(g, pan);
+      src.start(now, Math.random() * 0.3, 0.75);
+      // Cavernous low boom
+      this._playTone(72, 26, 0.5, 'sine', 0.22);
+    }
+
+    playWhisper(pan = 0) {
+      if (!this.ctx || !this.noiseBuffer || this.volume <= 0.001) return;
+      const now = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(1900 + Math.random() * 900, now);
+      filter.frequency.linearRampToValueAtTime(1200 + Math.random() * 500, now + 0.85);
+      filter.Q.value = 5.5;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0008, now);
+      g.gain.linearRampToValueAtTime(0.11, now + 0.22);
+      g.gain.exponentialRampToValueAtTime(0.0006, now + 0.92);
+      src.connect(filter);
+      filter.connect(g);
+      this._connectPanned(g, pan);
+      src.start(now, Math.random() * 0.2, 0.95);
+    }
+
+    playPhantomSteps(pan = 0, wet = false) {
+      const count = 3 + ((Math.random() * 2) | 0);
+      for (let i = 0; i < count; i++) {
+        setTimeout(() => {
+          if (!this.ctx || !this.noiseBuffer || this.volume <= 0.001) return;
+          const now = this.ctx.currentTime;
+          const src = this.ctx.createBufferSource();
+          src.buffer = this.noiseBuffer;
+          const f = this.ctx.createBiquadFilter();
+          f.type = 'bandpass';
+          f.frequency.value = wet ? 850 + Math.random() * 260 : 520 + Math.random() * 180;
+          f.Q.value = wet ? 1.4 : 2.2;
+          const g = this.ctx.createGain();
+          g.gain.setValueAtTime(0.001, now);
+          g.gain.linearRampToValueAtTime(0.13 + i * 0.025, now + 0.015);
+          g.gain.exponentialRampToValueAtTime(0.0008, now + 0.16);
+          src.connect(f);
+          f.connect(g);
+          this._connectPanned(g, pan);
+          src.start(now, Math.random() * 0.4, 0.18);
+        }, i * 520);
+      }
+    }
+
+    // Cinematic horror movie ambient drone, fluorescent buzz, dissonant swells & heartbeat
+    updateLiminalAmbient(dt, mode, threat = 0) {
       if (!this.musicEnabled || !this.ctx || this.volume <= 0.01) return;
+      if (this._hbTimer === undefined) {
+        this._hbTimer = 0;
+        this._swellTimer = 0;
+      }
+
+      // Dynamic heartbeat when Watcher / dread rises
+      if (threat > 0.15) {
+        this._hbTimer += dt;
+        const interval = Math.max(0.42, 1.32 - threat * 0.88);
+        if (this._hbTimer >= interval) {
+          this._hbTimer = 0;
+          this.playHeartbeat(threat);
+        }
+      }
+
+      // Deep ominous sub-bass horror drone + bowed dissonant swell
+      this._swellTimer += dt;
+      if (this._swellTimer > 4.6) {
+        this._swellTimer = 0;
+        const now = this.ctx.currentTime;
+        const subFreq = 38 + Math.random() * 14;
+        const osc = this.ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(subFreq, now);
+        osc.frequency.linearRampToValueAtTime(subFreq * 0.94, now + 4.8);
+        const lp = this.ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 130 + threat * 110;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.042 + threat * 0.025, now + 1.4);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 4.9);
+        osc.connect(lp);
+        lp.connect(g);
+        g.connect(this.masterGain);
+        osc.start(now);
+        osc.stop(now + 5.0);
+
+        // Occasional eerie bowed tritone metallic swell (cinema horror tension)
+        if (Math.random() < 0.45 + threat * 0.35) {
+          const base = 185 + Math.random() * 80;
+          for (const ratio of [1.0, 1.059]) {
+            const o2 = this.ctx.createOscillator();
+            o2.type = 'triangle';
+            o2.frequency.setValueAtTime(base * ratio, now + 0.3);
+            o2.frequency.linearRampToValueAtTime(base * ratio * 0.97, now + 4.2);
+            const g2 = this.ctx.createGain();
+            g2.gain.setValueAtTime(0.0001, now + 0.3);
+            g2.gain.linearRampToValueAtTime(0.018 + threat * 0.016, now + 1.9);
+            g2.gain.exponentialRampToValueAtTime(0.0001, now + 4.3);
+            o2.connect(g2);
+            this._connectPanned(g2, (Math.random() * 1.4) - 0.7);
+            o2.start(now + 0.3);
+            o2.stop(now + 4.4);
+          }
+        }
+      }
+
       this.musicTimer += dt;
       if (this.musicTimer < this.nextNoteIn) return;
       this.musicTimer = 0;
       const now = this.ctx.currentTime;
 
       if (mode === 'hum') {
-        // Distant eerie 60Hz/120Hz fluorescent electrical hum pulse
-        this.nextNoteIn = 3.2;
+        // Oppressive 60Hz/120Hz failing fluorescent buzz
+        this.nextNoteIn = 2.8;
         const osc = this.ctx.createOscillator();
         osc.type = 'sawtooth';
         osc.frequency.value = 60;
         const filter = this.ctx.createBiquadFilter();
         filter.type = 'lowpass';
-        filter.frequency.value = 210;
+        filter.frequency.value = 250;
         const g = this.ctx.createGain();
         g.gain.setValueAtTime(0.0001, now);
-        g.gain.linearRampToValueAtTime(0.022, now + 0.6);
-        g.gain.linearRampToValueAtTime(0.018, now + 2.8);
-        g.gain.exponentialRampToValueAtTime(0.0001, now + 3.6);
+        g.gain.linearRampToValueAtTime(0.032, now + 0.4);
+        g.gain.linearRampToValueAtTime(0.026, now + 2.5);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 3.1);
         osc.connect(filter);
         filter.connect(g);
         g.connect(this.masterGain);
         osc.start(now);
-        osc.stop(now + 3.7);
+        osc.stop(now + 3.2);
       } else if (mode === 'echo') {
-        // Serene echoing water droplet / cavernous atrium chime
-        this.nextNoteIn = 2.4 + Math.random() * 3.2;
-        const freqs = [392.0, 440.0, 523.25, 587.33, 659.25];
-        const f = freqs[(Math.random() * freqs.length) | 0];
-        this._playTone(f, f * 1.15, 0.22, 'sine', 0.045);
-        setTimeout(() => this._playTone(f, f * 1.12, 0.28, 'sine', 0.022), 280);
-        setTimeout(() => this._playTone(f, f * 1.1, 0.32, 'sine', 0.01), 580);
+        // Cavernous echoing water drops + hollow wind resonance
+        this.nextNoteIn = 2.1 + Math.random() * 2.8;
+        const pan = Math.random() * 1.6 - 0.8;
+        const f = 310 + Math.random() * 260;
+        const osc = this.ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(f, now);
+        osc.frequency.exponentialRampToValueAtTime(f * 1.38, now + 0.14);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.0008, now);
+        g.gain.linearRampToValueAtTime(0.048, now + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0005, now + 0.25);
+        osc.connect(g);
+        this._connectPanned(g, pan);
+        osc.start(now);
+        osc.stop(now + 0.26);
       } else if (mode === 'dream') {
-        // Slow liminal detuned synth pad chord
-        this.nextNoteIn = 4.2 + Math.random() * 3.5;
-        const chord = [174.61, 220.0, 261.63, 329.63, 392.0];
-        const base = chord[(Math.random() * chord.length) | 0];
-        for (const mult of [1, 1.006, 1.5]) {
+        // Haunting detuned horror-piano / vinyl-warped chord
+        this.nextNoteIn = 3.8 + Math.random() * 3.4;
+        const notes = [146.83, 155.56, 196.0, 207.65, 233.08]; // D minor / eerie half-step intervals
+        const base = notes[(Math.random() * notes.length) | 0];
+        for (const mult of [1, 1.012, 1.498]) {
           const osc = this.ctx.createOscillator();
           osc.type = 'sine';
-          osc.frequency.value = base * mult;
+          osc.frequency.setValueAtTime(base * mult, now);
+          osc.frequency.linearRampToValueAtTime(base * mult * 0.985, now + 4.4);
           const g = this.ctx.createGain();
           g.gain.setValueAtTime(0.0001, now);
-          g.gain.linearRampToValueAtTime(0.024, now + 1.2);
-          g.gain.exponentialRampToValueAtTime(0.0001, now + 4.8);
+          g.gain.linearRampToValueAtTime(0.025, now + 0.9);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + 4.5);
           osc.connect(g);
-          g.connect(this.masterGain);
+          this._connectPanned(g, Math.random() * 1.2 - 0.6);
           osc.start(now);
-          osc.stop(now + 4.9);
+          osc.stop(now + 4.6);
         }
       }
     }

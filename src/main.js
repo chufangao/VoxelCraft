@@ -32,6 +32,7 @@
       this.player = new VC.Player();
       this.mobs = new VC.MobManager();
       this.particles = new VC.ParticleSystem();
+      this.horror = new VC.HorrorDirector();
 
       this.timeSec = 0;
       this.timeOfDay = 0.22; // Bright pleasant morning
@@ -123,6 +124,7 @@
       this.world = new VC.World(seedStr || String(Math.floor(100000 + Math.random() * 8999999)), realmChoice);
       this.mobs.reset();
       this.particles.particles = [];
+      this.horror.resetForRealm(this.world.realm);
       this.timeOfDay = 0.22;
 
       this._bootstrapArea(0, 0, Math.min(2, this.settings.renderDist));
@@ -153,6 +155,7 @@
         this.world = new VC.World(data.seed || 'voxelcraft-1', data.realmId || 'overworld');
         this.world.loadEdits(data.edits || []);
         this.mobs.reset();
+        this.horror.resetForRealm(this.world.realm);
 
         this.player = new VC.Player();
         this.player.deserialize(data.player);
@@ -444,6 +447,13 @@
           return;
         }
 
+        // Toggle Handheld Flashlight with L
+        if (e.code === 'KeyL' && !e.repeat) {
+          const on = this.horror.toggleFlashlight(this.sound);
+          this.ui.showToast(`Flashlight ${on ? 'ON' : 'OFF'}`, 1.1);
+          return;
+        }
+
         // Drop 1 item from active slot with Q
         if (e.code === 'KeyQ') {
           if (this.player.heldSlot) {
@@ -731,8 +741,11 @@
           this.particles.update(dt);
 
           const realm = this.world.realm;
-          if (realm && realm.category === 'liminal') {
-            this.sound.updateLiminalAmbient(dt, realm.audioMode);
+          const isLiminal = !!(realm && realm.category === 'liminal');
+          this.horror.update(dt, this.world, this.player, this.sound, this.particles);
+
+          if (isLiminal) {
+            this.sound.updateLiminalAmbient(dt, realm.audioMode, this.horror.threat);
           } else {
             this.sound.updateAmbient(dt, true);
           }
@@ -750,6 +763,7 @@
 
           this.ui.refreshHUD();
           this.ui.updateScreenFX(this.player.eyesInWater, this.player.hurtTimer);
+          this.ui.updateHorrorFX(isLiminal, this.horror);
         }
 
         this.world.updateChunks(this.player.x, this.player.z, this.settings.renderDist, this.renderer, 3, 4);
@@ -775,6 +789,9 @@
         breakProgress: this.state === 'playing' ? this.breakProgress : 0,
         mobs: this.mobs,
         particles: this.particles,
+        horrorBoxes: this.state !== 'title' ? this.horror.collectBoxes() : null,
+        flashlight: this.state !== 'title' ? this.horror.flashlightPower : 0,
+        gridPower: this.state !== 'title' ? this.horror.gridPower : 1.0,
         heldItemId: this.player.heldItemId,
         swingAnim: this.player.swingAnim,
         walkBob: this.player.walkBob,

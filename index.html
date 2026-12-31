@@ -12,11 +12,20 @@
 
   <!-- Screen Overlays -->
   <div id="underwater-overlay" class="screen-fx hidden"></div>
+  <div id="horror-vignette" class="screen-fx hidden"></div>
+  <div id="scanlines-overlay" class="screen-fx hidden"></div>
+  <div id="glitch-overlay" class="screen-fx hidden"></div>
   <div id="hurt-overlay" class="screen-fx hidden"></div>
   <div id="crosshair" class="hidden">+</div>
 
   <!-- F3 Debug HUD -->
   <div id="debug-hud" class="hidden"></div>
+
+  <!-- Found-Footage Camcorder / Flashlight HUD (Liminal Spaces) -->
+  <div id="camcorder-hud" class="hidden">
+    <div class="rec-line"><span class="rec-dot"></span>REC <span id="rec-timer">00:00:00</span></div>
+    <div id="flashlight-status">🔦 [L] Flashlight: ON</div>
+  </div>
 
   <!-- Toast / Status Banner -->
   <div id="toast" class="hidden"></div>
@@ -36,7 +45,7 @@
     <div id="hotbar"></div>
     <div id="hud-hints">
       <span>WASD Move</span>
-      <span>Space Jump / 2× Fly</span>
+      <span>L Flashlight</span>
       <span>Shift Sneak</span>
       <span>E Inventory</span>
       <span>F3 Debug</span>
@@ -205,6 +214,7 @@
   <script defer src="src/audio.js"></script>
   <script defer src="src/world.js"></script>
   <script defer src="src/liminal.js"></script>
+  <script defer src="src/horror.js"></script>
   <script defer src="src/mesher.js"></script>
   <script defer src="src/mobs.js"></script>
   <script defer src="src/renderer.js"></script>

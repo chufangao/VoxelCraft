@@ -33,9 +33,15 @@
       const $ = (id) => document.getElementById(id);
       this.el = {
         underwater: $('underwater-overlay'),
+        horrorVignette: $('horror-vignette'),
+        scanlines: $('scanlines-overlay'),
+        glitch: $('glitch-overlay'),
         hurt: $('hurt-overlay'),
         crosshair: $('crosshair'),
         debugHud: $('debug-hud'),
+        camcorderHud: $('camcorder-hud'),
+        recTimer: $('rec-timer'),
+        flashlightStatus: $('flashlight-status'),
         toast: $('toast'),
         realmBadge: $('realm-badge'),
         hud: $('hud'),
@@ -254,6 +260,10 @@
       this.el.crosshair.classList.add('hidden');
       this.el.debugHud.classList.add('hidden');
       if (this.el.realmBadge) this.el.realmBadge.classList.add('hidden');
+      if (this.el.horrorVignette) this.el.horrorVignette.classList.add('hidden');
+      if (this.el.scanlines) this.el.scanlines.classList.add('hidden');
+      if (this.el.glitch) this.el.glitch.classList.add('hidden');
+      if (this.el.camcorderHud) this.el.camcorderHud.classList.add('hidden');
     }
 
     showPlayingHUD() {
@@ -338,6 +348,38 @@
       this.el.hurt.classList.toggle('hidden', hurtTimer <= 0);
       if (hurtTimer > 0) {
         this.el.hurt.style.opacity = String(Math.min(1, hurtTimer * 2.5));
+      }
+    }
+
+    updateHorrorFX(isLiminal, horror) {
+      if (!this.el.horrorVignette) return;
+      this.el.horrorVignette.classList.toggle('hidden', !isLiminal);
+      this.el.scanlines.classList.toggle('hidden', !isLiminal);
+      this.el.camcorderHud.classList.toggle('hidden', !isLiminal);
+
+      if (isLiminal && horror) {
+        const vigOp = Math.min(1, 0.72 + horror.threat * 0.28);
+        this.el.horrorVignette.style.opacity = vigOp.toFixed(2);
+        const redEdge = Math.round(horror.threat * 90);
+        this.el.horrorVignette.style.background =
+          `radial-gradient(circle at center, rgba(0,0,0,0) ${Math.max(24, 42 - horror.threat * 14)}%, rgba(${redEdge},0,0,0.78) 86%, rgba(0,0,0,0.96) 100%)`;
+
+        const showGlitch = horror.glitch > 0.04;
+        this.el.glitch.classList.toggle('hidden', !showGlitch);
+        if (showGlitch) {
+          this.el.glitch.style.opacity = String(Math.min(0.85, horror.glitch));
+          const jx = ((Math.random() - 0.5) * 14 * horror.glitch).toFixed(1);
+          this.el.glitch.style.transform = `translateX(${jx}px)`;
+        }
+
+        const sec = Math.floor(horror.elapsed);
+        const hh = String(Math.floor(sec / 3600)).padStart(2, '0');
+        const mm = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+        const ss = String(sec % 60).padStart(2, '0');
+        this.el.recTimer.textContent = `${hh}:${mm}:${ss}`;
+        this.el.flashlightStatus.textContent = `🔦 [L] Flashlight: ${horror.flashlightOn ? 'ON' : 'OFF'}`;
+      } else if (this.el.glitch) {
+        this.el.glitch.classList.add('hidden');
       }
     }
 

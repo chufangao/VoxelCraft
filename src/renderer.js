@@ -25,6 +25,7 @@
   out float vSky;
   out float vBlock;
   out float vDist;
+  out vec3 vWorldPos;
 
   void main() {
     vec3 pos = aPos;
@@ -38,6 +39,7 @@
     vSky = aSky;
     vBlock = aBlock;
     vDist = length(pos - uCamPos);
+    vWorldPos = pos;
   }`;
 
   const TERRAIN_FS = `#version 300 es
@@ -51,10 +53,17 @@
   in float vSky;
   in float vBlock;
   in float vDist;
+  in vec3 vWorldPos;
 
   uniform sampler2DArray uTex;
+  uniform vec3 uCamPos;
+  uniform vec3 uCamDir;
   uniform float uSunBright;
   uniform float uAmbientMin;
+  uniform float uFlashlight;
+  uniform float uGridPower;
+  uniform float uHorrorGrade;
+  uniform vec3 uGradeTint;
   uniform vec3 uFogColor;
   uniform float uFogStart;
   uniform float uFogEnd;
@@ -63,6 +72,12 @@
   uniform int uUnderwater;
 
   out vec4 fragColor;
+
+  float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+  }
 
   void main() {
     vec2 uv = vUV;
@@ -73,23 +88,62 @@
     vec4 tex = texture(uTex, vec3(uv, floor(vTile + 0.5)));
     if (tex.a < 0.08) discard;
 
-    // Combine skylight (scaled by time of day) and warm blocklight (torches/fluorescents/skylights)
-    float skyI = vSky * mix(0.16, 1.0, uSunBright);
-    vec3 skyCol = mix(vec3(0.45, 0.55, 0.85), vec3(1.0, 0.99, 0.95), uSunBright) * skyI;
-    vec3 blkCol = vec3(1.02, 0.94, 0.82) * pow(vBlock, 1.15);
+    // Spatial flickering fluorescent sector effect in horror/liminal spaces
+    float sectorFlicker = 1.0;
+    if (uHorrorGrade > 0.1 && vBlock > 0.05) {
+      vec2 cell = floor(vWorldPos.xz / 8.0);
+      float ch = hash21(cell);
+      if (ch > 0.72) {
+        float pulse = sin(uTime * (14.0 + ch * 26.0) + ch * 60.0) * sin(uTime * 3.7 + ch * 19.0);
+        sectorFlicker = pulse < -0.52 ? 0.18 : (pulse < -0.25 ? 0.65 : 1.0);
+      }
+    }
+
+    // Combine skylight (scaled by time of day) and flickering overhead/torch blocklight
+    float skyI = vSky * mix(0.06, 1.0, uSunBright);
+    vec3 skyCol = mix(vec3(0.32, 0.42, 0.68), vec3(1.0, 0.99, 0.95), uSunBright) * skyI;
+    vec3 blkCol = vec3(1.02, 0.94, 0.80) * pow(vBlock, 1.2) * uGridPower * sectorFlicker;
     vec3 lighting = max(skyCol, blkCol);
-    lighting = max(lighting, vec3(uAmbientMin, uAmbientMin * 1.02, uAmbientMin * 1.06));
+    lighting = max(lighting, vec3(uAmbientMin, uAmbientMin * 1.02, uAmbientMin * 1.05));
+
+    // Directional handheld flashlight cone (tight hotspot + outer spill + near-field glow)
+    if (uFlashlight > 0.01) {
+      vec3 toFrag = vWorldPos - uCamPos;
+      float d = max(0.05, length(toFrag));
+      float cone = dot(toFrag / d, uCamDir);
+      float innerSpot = smoothstep(0.90, 0.985, cone);
+      float outerSpot = smoothstep(0.72, 0.93, cone) * 0.42;
+      float nearSpill = exp(-d * 0.52) * 0.28;
+      float atten = 1.0 / (1.0 + 0.055 * d + 0.0095 * d * d);
+      float beam = (innerSpot * 1.55 + outerSpot + nearSpill) * atten * uFlashlight;
+      lighting += vec3(1.0, 0.95, 0.84) * beam;
+    }
 
     vec3 col = tex.rgb * lighting * vShade;
 
-    // Fog
+    // Cinematic horror color grading (crushed shadows, eerie desaturation & subtle tint)
+    if (uHorrorGrade > 0.01) {
+      col = pow(max(col, vec3(0.0)), vec3(1.0 + uHorrorGrade * 0.26));
+      float luma = dot(col, vec3(0.299, 0.587, 0.114));
+      col = mix(col, vec3(luma), uHorrorGrade * 0.34);
+      col *= mix(vec3(1.0), uGradeTint, uHorrorGrade * 0.85);
+    }
+
+    // Thick claustrophobic fog
     float fogFactor = clamp((vDist - uFogStart) / max(1.0, uFogEnd - uFogStart), 0.0, 1.0);
     fogFactor = fogFactor * fogFactor;
     if (uUnderwater == 1) {
       fogFactor = clamp(1.0 - exp(-vDist * 0.085), 0.0, 0.92);
     }
     col = mix(col, uFogColor, fogFactor);
-    fragColor = vec4(col, tex.a);
+
+    // Subtle analog film grain in horror lighting
+    if (uHorrorGrade > 0.1) {
+      float grain = (hash21(gl_FragCoord.xy + fract(uTime * 17.3) * 100.0) - 0.5) * 0.048 * uHorrorGrade;
+      col += vec3(grain);
+    }
+
+    fragColor = vec4(clamp(col, 0.0, 1.0), tex.a);
   }`;
 
   // Fullscreen procedural sky dome (gradient, sun, moon, sunset glow, twinkling stars)
@@ -164,7 +218,7 @@
     fragColor = vec4(col, 1.0);
   }`;
 
-  // Colored shaded box shader (clouds, mobs, particles, hand/tool viewmodel)
+  // Colored shaded box shader (clouds, mobs, watcher entity, particles, hand/tool viewmodel)
   const BOX_VS = `#version 300 es
   precision highp float;
   precision highp int;
@@ -177,12 +231,14 @@
 
   out vec3 vNorm;
   out float vDist;
+  out vec3 vWorldPos;
 
   void main() {
     vec4 worldPos = uModel * vec4(aPos, 1.0);
     gl_Position = uMVP * vec4(aPos, 1.0);
     vNorm = mat3(uModel) * aNorm;
     vDist = length(worldPos.xyz - uCamPos);
+    vWorldPos = worldPos.xyz;
   }`;
 
   const BOX_FS = `#version 300 es
@@ -190,9 +246,14 @@
   precision highp int;
   in vec3 vNorm;
   in float vDist;
+  in vec3 vWorldPos;
 
   uniform vec4 uColor;
   uniform float uLight;
+  uniform float uFlashlight;
+  uniform vec3 uCamPos;
+  uniform vec3 uCamDir;
+  uniform int uEmissive;
   uniform vec3 uFogColor;
   uniform float uFogStart;
   uniform float uFogEnd;
@@ -201,9 +262,23 @@
   out vec4 fragColor;
 
   void main() {
+    if (uEmissive == 1) {
+      // Glowing Watcher eyes pierce through darkness and fog!
+      float f = uUseFog == 1 ? clamp((vDist - uFogStart) / max(1.0, (uFogEnd * 1.4) - uFogStart), 0.0, 0.45) : 0.0;
+      fragColor = vec4(mix(uColor.rgb, uFogColor, f), uColor.a);
+      return;
+    }
     vec3 n = normalize(vNorm);
     float faceShade = n.y > 0.5 ? 1.0 : n.y < -0.5 ? 0.62 : abs(n.x) > 0.5 ? 0.78 : 0.88;
-    vec3 col = uColor.rgb * faceShade * uLight;
+    float lit = uLight;
+    if (uFlashlight > 0.01) {
+      vec3 toFrag = vWorldPos - uCamPos;
+      float d = max(0.05, length(toFrag));
+      float cone = dot(toFrag / d, uCamDir);
+      float beam = smoothstep(0.75, 0.96, cone) / (1.0 + 0.055 * d + 0.01 * d * d);
+      lit += beam * 1.45 * uFlashlight;
+    }
+    vec3 col = uColor.rgb * faceShade * lit;
     if (uUseFog == 1) {
       float f = clamp((vDist - uFogStart) / max(1.0, uFogEnd - uFogStart), 0.0, 1.0);
       col = mix(col, uFogColor, f * f);
@@ -336,9 +411,13 @@
         for (const n of names) obj[n] = gl.getUniformLocation(prog, n);
         return obj;
       };
-      this.uTerrain = u(this.terrainProg, ['uVP', 'uCamPos', 'uTime', 'uIsWater', 'uTex', 'uSunBright', 'uAmbientMin', 'uFogColor', 'uFogStart', 'uFogEnd', 'uUnderwater']);
+      this.uTerrain = u(this.terrainProg, [
+        'uVP', 'uCamPos', 'uCamDir', 'uTime', 'uIsWater', 'uTex',
+        'uSunBright', 'uAmbientMin', 'uFlashlight', 'uGridPower',
+        'uHorrorGrade', 'uGradeTint', 'uFogColor', 'uFogStart', 'uFogEnd', 'uUnderwater',
+      ]);
       this.uSky = u(this.skyProg, ['uInvVP', 'uSunDir', 'uZenithColor', 'uHorizonColor', 'uStarVis', 'uSunsetGlow']);
-      this.uBox = u(this.boxProg, ['uMVP', 'uModel', 'uCamPos', 'uColor', 'uLight', 'uFogColor', 'uFogStart', 'uFogEnd', 'uUseFog']);
+      this.uBox = u(this.boxProg, ['uMVP', 'uModel', 'uCamPos', 'uCamDir', 'uColor', 'uLight', 'uFlashlight', 'uEmissive', 'uFogColor', 'uFogStart', 'uFogEnd', 'uUseFog']);
       this.uLine = u(this.lineProg, ['uMVP', 'uColor']);
     }
 
@@ -552,8 +631,9 @@
       const {
         world, camX, camY, camZ, yaw, pitch, fovDeg,
         renderDist, timeSec, timeOfDay, underwater,
-        selectedTarget, breakProgress, mobs, particles,
+        selectedTarget, breakProgress, mobs, particles, horrorBoxes,
         heldItemId, swingAnim, walkBob, showViewmodel,
+        flashlight = 0, gridPower = 1.0,
       } = state;
 
       this.resize();
@@ -581,14 +661,25 @@
         atm.sunsetGlow = customAtm.sunsetGlow;
       }
 
+      const horrorGrade = customAtm && typeof customAtm.horrorGrade === 'number' ? customAtm.horrorGrade : 0.0;
+      const gradeTint = customAtm && customAtm.gradeTint ? customAtm.gradeTint : [1.0, 1.0, 1.0];
       const fogColor = underwater
         ? [0.08 * atm.sunBright + 0.03, 0.28 * atm.sunBright + 0.08, 0.52 * atm.sunBright + 0.14]
         : (customAtm ? customAtm.fogColor : atm.horizon);
       const fogStart = customAtm ? customAtm.fogStart : Math.max(18, (renderDist - 2) * CHUNK_SIZE);
       const fogEnd = customAtm ? Math.min(customAtm.fogEnd, renderDist * CHUNK_SIZE) : renderDist * CHUNK_SIZE;
-      const ambientMin = customAtm ? (0.14 + customAtm.sunBright * 0.22) : 0.09;
+      const ambientMin = customAtm && typeof customAtm.ambientMin === 'number'
+        ? customAtm.ambientMin
+        : 0.085;
 
-      gl.clearColor(fogColor[0], fogColor[1], fogColor[2], 1.0);
+      // Darken fog slightly during sudden power outages
+      const effFogColor = [
+        fogColor[0] * (0.35 + 0.65 * gridPower),
+        fogColor[1] * (0.35 + 0.65 * gridPower),
+        fogColor[2] * (0.35 + 0.65 * gridPower),
+      ];
+
+      gl.clearColor(effFogColor[0], effFogColor[1], effFogColor[2], 1.0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
       // 1. Sky Dome Pass
@@ -628,11 +719,16 @@
       gl.uniform1i(this.uTerrain.uTex, 0);
       gl.uniformMatrix4fv(this.uTerrain.uVP, false, this.vp);
       gl.uniform3f(this.uTerrain.uCamPos, camX, camY, camZ);
+      gl.uniform3f(this.uTerrain.uCamDir, lookX, lookY, lookZ);
       gl.uniform1f(this.uTerrain.uTime, timeSec);
       gl.uniform1i(this.uTerrain.uIsWater, 0);
       gl.uniform1f(this.uTerrain.uSunBright, atm.sunBright);
       gl.uniform1f(this.uTerrain.uAmbientMin, ambientMin);
-      gl.uniform3fv(this.uTerrain.uFogColor, fogColor);
+      gl.uniform1f(this.uTerrain.uFlashlight, flashlight);
+      gl.uniform1f(this.uTerrain.uGridPower, gridPower);
+      gl.uniform1f(this.uTerrain.uHorrorGrade, horrorGrade);
+      gl.uniform3fv(this.uTerrain.uGradeTint, gradeTint);
+      gl.uniform3fv(this.uTerrain.uFogColor, effFogColor);
       gl.uniform1f(this.uTerrain.uFogStart, fogStart);
       gl.uniform1f(this.uTerrain.uFogEnd, fogEnd);
       gl.uniform1i(this.uTerrain.uUnderwater, underwater ? 1 : 0);
@@ -644,19 +740,21 @@
         gl.drawArrays(gl.TRIANGLES, 0, m.count);
       }
 
-      // 4. Clouds, Mobs & Particles Pass (Colored Box Shader)
+      // 4. Clouds, Mobs, Shadow Watcher & Particles Pass (Colored Box Shader)
       gl.useProgram(this.boxProg);
       gl.bindVertexArray(this.boxVao);
       gl.uniform3f(this.uBox.uCamPos, camX, camY, camZ);
-      gl.uniform3fv(this.uBox.uFogColor, fogColor);
+      gl.uniform3f(this.uBox.uCamDir, lookX, lookY, lookZ);
+      gl.uniform1f(this.uBox.uFlashlight, flashlight);
+      gl.uniform1i(this.uBox.uEmissive, 0);
+      gl.uniform3fv(this.uBox.uFogColor, effFogColor);
       gl.uniform1f(this.uBox.uFogStart, fogStart);
       gl.uniform1f(this.uBox.uFogEnd, fogEnd);
       gl.uniform1i(this.uBox.uUseFog, 1);
 
-      const entityLight = Math.max(0.28, atm.sunBright * 0.95 + 0.12);
+      const entityLight = Math.max(ambientMin + 0.08, atm.sunBright * 0.9 * gridPower + 0.06);
       gl.uniform1f(this.uBox.uLight, entityLight);
 
-      // Mobs & particles (opaque)
       const drawBoxes = (list, alpha = 1.0) => {
         for (let i = 0; i < list.length; i++) {
           const b = list[i];
@@ -668,12 +766,15 @@
           mat4.multiply(this.mvp, this.vp, this.model);
           gl.uniformMatrix4fv(this.uBox.uMVP, false, this.mvp);
           gl.uniformMatrix4fv(this.uBox.uModel, false, this.model);
-          gl.uniform4f(this.uBox.uColor, b.color[0], b.color[1], b.color[2], alpha);
+          gl.uniform1i(this.uBox.uEmissive, b.emissive ? 1 : 0);
+          gl.uniform4f(this.uBox.uColor, b.color[0], b.color[1], b.color[2], b.alpha !== undefined ? b.alpha : alpha);
           gl.drawArrays(gl.TRIANGLES, 0, 36);
         }
+        gl.uniform1i(this.uBox.uEmissive, 0);
       };
 
       if (mobs) drawBoxes(mobs.collectBoxes(), 1.0);
+      if (horrorBoxes && horrorBoxes.length > 0) drawBoxes(horrorBoxes, 1.0);
       if (particles) drawBoxes(particles.collectBoxes(), 1.0);
 
       // Drifting Blocky Clouds at y=98 (only in open-sky realms)
@@ -681,8 +782,9 @@
       if (showClouds) {
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-        const cloudBright = lerp(0.22, 0.98, atm.sunBright);
+        const cloudBright = lerp(0.18, 0.96, atm.sunBright);
         gl.uniform1f(this.uBox.uLight, 1.0);
+        gl.uniform1f(this.uBox.uFlashlight, 0.0);
         gl.uniform1f(this.uBox.uFogStart, 80);
         gl.uniform1f(this.uBox.uFogEnd, 185);
         const drift = (timeSec * 1.1) % 280;
@@ -752,7 +854,7 @@
 
       // 8. First-Person Held Block / Hand Viewmodel
       if (showViewmodel) {
-        this._renderViewmodel(heldItemId, swingAnim, walkBob, aspect, atm.sunBright);
+        this._renderViewmodel(heldItemId, swingAnim, walkBob, aspect, atm.sunBright, flashlight);
       }
 
       gl.depthMask(true);
@@ -761,7 +863,7 @@
       return atm;
     }
 
-    _renderViewmodel(heldItemId, swingAnim, walkBob, aspect, sunBright) {
+    _renderViewmodel(heldItemId, swingAnim, walkBob, aspect, sunBright, flashlight = 0) {
       const gl = this.gl;
       gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.DEPTH_TEST);
@@ -782,7 +884,7 @@
       mat4.rotateX(vmModel, vmModel, 0.18 - swing * 0.65);
 
       const vmMVP = mat4.create();
-      const light = Math.max(0.35, sunBright * 0.9 + 0.15);
+      const light = Math.max(0.24, sunBright * 0.78 + flashlight * 0.35 + 0.12);
 
       if (heldItemId && isBlock(heldItemId)) {
         const def = BLOCK_DEFS[heldItemId];
@@ -793,9 +895,14 @@
         gl.useProgram(this.terrainProg);
         gl.uniformMatrix4fv(this.uTerrain.uVP, false, vmMVP);
         gl.uniform3f(this.uTerrain.uCamPos, 0, 0, 0);
+        gl.uniform3f(this.uTerrain.uCamDir, 0, 0, -1);
         gl.uniform1i(this.uTerrain.uIsWater, 0);
         gl.uniform1i(this.uTerrain.uUnderwater, 0);
-        gl.uniform1f(this.uTerrain.uSunBright, Math.max(0.35, sunBright));
+        gl.uniform1f(this.uTerrain.uSunBright, Math.max(0.32, sunBright + flashlight * 0.35));
+        gl.uniform1f(this.uTerrain.uAmbientMin, 0.22);
+        gl.uniform1f(this.uTerrain.uFlashlight, 0.0);
+        gl.uniform1f(this.uTerrain.uGridPower, 1.0);
+        gl.uniform1f(this.uTerrain.uHorrorGrade, 0.0);
         gl.uniform1f(this.uTerrain.uFogStart, 50);
         gl.uniform1f(this.uTerrain.uFogEnd, 100);
         gl.bindVertexArray(this.dynVao);
@@ -807,6 +914,8 @@
         gl.useProgram(this.boxProg);
         gl.bindVertexArray(this.boxVao);
         gl.uniform1i(this.uBox.uUseFog, 0);
+        gl.uniform1i(this.uBox.uEmissive, 0);
+        gl.uniform1f(this.uBox.uFlashlight, 0.0);
         gl.uniform1f(this.uBox.uLight, light);
 
         const itemDef = heldItemId ? VC.ITEM_DEFS[heldItemId] : null;
