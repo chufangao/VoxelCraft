@@ -50,8 +50,16 @@
         lastWTap: 0,
         doubleTapW: false,
         pointerLocked: false,
-        dragLook: false,
+        lockTime: 0,
+        dragging: false,
+        dragMoved: false,
+        dragButton: -1,
+        dragStartX: 0,
+        dragStartY: 0,
+        lastMouseX: 0,
+        lastMouseY: 0,
       };
+      this.pointerHintEl = document.getElementById('pointer-hint');
 
       this.fpsFrames = 0;
       this.fpsTimer = 0;
@@ -61,7 +69,7 @@
       this._bindInputs();
 
       // Pre-generate spawn area for live 3D title panorama!
-      this._bootstrapArea(0, 0, 4);
+      this._bootstrapArea(0, 0, 3);
       const spawnH = this.world.getSurfaceHeight(0, 0);
       this.player.y = spawnH + 1.5;
 
@@ -105,6 +113,11 @@
     }
 
     startNewWorld(seedStr, mode) {
+      // Request pointer lock FIRST while user click gesture is still fresh!
+      this.state = 'playing';
+      this.ui.showPlayingHUD();
+      this._requestPointerLock();
+
       this._disposeWorld();
       this.gameMode = mode;
       this.world = new VC.World(seedStr || String(Math.floor(100000 + Math.random() * 8999999)));
@@ -112,15 +125,14 @@
       this.particles.particles = [];
       this.timeOfDay = 0.22;
 
-      this._bootstrapArea(0, 0, Math.min(4, this.settings.renderDist));
+      this._bootstrapArea(0, 0, Math.min(2, this.settings.renderDist));
       this.player = new VC.Player();
       this.player.resetInventory(mode);
       this.player.respawn(this.world);
 
-      this.state = 'playing';
-      this.ui.showPlayingHUD();
+      this.ui.refreshHUD();
       this.ui.showToast(`World created (Seed: ${this.world.seedText})`);
-      this._requestPointerLock();
+      this._updatePointerHint();
     }
 
     continueSavedWorld() {
@@ -128,6 +140,11 @@
         const raw = localStorage.getItem(SAVE_KEY);
         if (!raw) return;
         const data = JSON.parse(raw);
+
+        this.state = 'playing';
+        this.ui.showPlayingHUD();
+        this._requestPointerLock();
+
         this._disposeWorld();
         this.gameMode = data.gameMode || 'survival';
         this.timeOfDay = typeof data.timeOfDay === 'number' ? data.timeOfDay : 0.22;
@@ -137,12 +154,11 @@
 
         this.player = new VC.Player();
         this.player.deserialize(data.player);
-        this._bootstrapArea(this.player.x, this.player.z, Math.min(4, this.settings.renderDist));
+        this._bootstrapArea(this.player.x, this.player.z, Math.min(2, this.settings.renderDist));
 
-        this.state = 'playing';
-        this.ui.showPlayingHUD();
+        this.ui.refreshHUD();
         this.ui.showToast('Saved world loaded!');
-        this._requestPointerLock();
+        this._updatePointerHint();
       } catch (err) {
         console.error('Failed to load save:', err);
         this.ui.showToast('Failed to load save — starting fresh');
@@ -173,6 +189,7 @@
       this.state = 'title';
       this.ui.setContinueVisible(this._hasSave());
       this.ui.showTitle();
+      this._updatePointerHint();
     }
 
     resumeGame() {
@@ -180,6 +197,7 @@
       this.state = 'playing';
       this.ui.showPlayingHUD();
       this._requestPointerLock();
+      this._updatePointerHint();
     }
 
     pauseGame() {
@@ -187,9 +205,11 @@
       this.state = 'paused';
       this.input.mouseLeft = false;
       this.input.mouseRight = false;
+      this.input.dragging = false;
       this.input.keys = {};
       this._exitPointerLock();
       this.ui.showPause(this.gameMode);
+      this._updatePointerHint();
     }
 
     openInventory(craftSize = 2) {
@@ -197,9 +217,11 @@
       this.state = 'inventory';
       this.input.mouseLeft = false;
       this.input.mouseRight = false;
+      this.input.dragging = false;
       this.input.keys = {};
       this._exitPointerLock();
       this.ui.openInventory(craftSize);
+      this._updatePointerHint();
     }
 
     closeInventory() {
@@ -222,10 +244,25 @@
       this.ui.showItemLabel(getItemName(this.player.heldItemId));
     }
 
+    _getPointerLockEl() {
+      return document.pointerLockElement || document.mozPointerLockElement || document.webkitPointerLockElement || null;
+    }
+
+    _isPointerLocked() {
+      return this._getPointerLockEl() === this.canvas;
+    }
+
+    _updatePointerHint() {
+      if (!this.pointerHintEl) return;
+      const show = this.state === 'playing' && !this._isPointerLocked();
+      this.pointerHintEl.classList.toggle('hidden', !show);
+    }
+
     _requestPointerLock() {
       try {
-        if (this.canvas.requestPointerLock) {
-          const p = this.canvas.requestPointerLock();
+        const fn = this.canvas.requestPointerLock || this.canvas.mozRequestPointerLock || this.canvas.webkitRequestPointerLock;
+        if (fn) {
+          const p = fn.call(this.canvas);
           if (p && typeof p.catch === 'function') p.catch(() => {});
         }
       } catch {
@@ -235,32 +272,55 @@
 
     _exitPointerLock() {
       try {
-        if (document.pointerLockElement && document.exitPointerLock) {
-          document.exitPointerLock();
+        const exitFn = document.exitPointerLock || document.mozExitPointerLock || document.webkitExitPointerLock;
+        if (this._getPointerLockEl() && exitFn) {
+          exitFn.call(document);
         }
       } catch {}
     }
 
     _bindInputs() {
-      document.addEventListener('pointerlockchange', () => {
-        const locked = document.pointerLockElement === this.canvas;
+      const onPointerLockChange = () => {
+        const locked = this._isPointerLocked();
         const wasLocked = this.input.pointerLocked;
         this.input.pointerLocked = locked;
         if (locked && !wasLocked) {
-          // Ignore the first bogus movement spike browsers emit on pointer lock
-          this.input.skipNextMove = 2;
+          this.input.lockTime = performance.now();
+          this.input.dragging = false;
         }
         if (!locked && wasLocked && this.state === 'playing') {
           this.pauseGame();
         }
-      });
+        this._updatePointerHint();
+      };
+      document.addEventListener('pointerlockchange', onPointerLockChange);
+      document.addEventListener('mozpointerlockchange', onPointerLockChange);
+      document.addEventListener('webkitpointerlockchange', onPointerLockChange);
 
       this.canvas.addEventListener('mousedown', (e) => {
         if (this.state !== 'playing') return;
         this.sound.init();
-        if (!this.input.pointerLocked) {
+
+        const locked = this._isPointerLocked();
+        if (!locked) {
+          // Request pointer lock on canvas click AND arm drag-to-look fallback
           this._requestPointerLock();
+          this.input.dragging = true;
+          this.input.dragMoved = false;
+          this.input.dragButton = e.button;
+          this.input.dragStartX = e.clientX;
+          this.input.dragStartY = e.clientY;
+          this.input.lastMouseX = e.clientX;
+          this.input.lastMouseY = e.clientY;
+          if (e.button === 0) {
+            this.input.mouseLeft = true;
+          } else if (e.button === 1) {
+            e.preventDefault();
+            this._pickBlock();
+          }
+          return;
         }
+
         if (e.button === 0) {
           this.input.mouseLeft = true;
           this._onLeftClickStart();
@@ -274,24 +334,56 @@
       });
 
       window.addEventListener('mouseup', (e) => {
+        if (this.input.dragging && this.state === 'playing') {
+          const wasClick = !this.input.dragMoved;
+          const btn = this.input.dragButton;
+          this.input.dragging = false;
+          // If user clicked without dragging while unlocked, perform instant action
+          if (wasClick && !this._isPointerLocked()) {
+            if (btn === 0) this._onLeftClickStart();
+            else if (btn === 2) this._onRightClick();
+          }
+        }
         if (e.button === 0) this.input.mouseLeft = false;
         if (e.button === 2) this.input.mouseRight = false;
+      });
+
+      window.addEventListener('blur', () => {
+        this.input.keys = {};
+        this.input.mouseLeft = false;
+        this.input.mouseRight = false;
+        this.input.dragging = false;
       });
 
       this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
       window.addEventListener('mousemove', (e) => {
         if (this.state !== 'playing') return;
-        if (!this.input.pointerLocked) return;
-        if (this.input.skipNextMove > 0) {
-          this.input.skipNextMove--;
-          return;
+        const sens = 0.0024 * this.settings.sensitivity;
+
+        if (this._isPointerLocked()) {
+          const rawX = e.movementX || e.mozMovementX || e.webkitMovementX || 0;
+          const rawY = e.movementY || e.mozMovementY || e.webkitMovementY || 0;
+          // Discard single huge spike right after pointer lock engages in Chrome
+          if (performance.now() - this.input.lockTime < 150 && (Math.abs(rawX) > 220 || Math.abs(rawY) > 220)) {
+            return;
+          }
+          const mx = clamp(rawX, -140, 140);
+          const my = clamp(rawY, -140, 140);
+          this.player.yaw += mx * sens;
+          this.player.pitch = clamp(this.player.pitch - my * sens, -1.55, 1.55);
+        } else if (this.input.dragging) {
+          const dx = e.clientX - this.input.lastMouseX;
+          const dy = e.clientY - this.input.lastMouseY;
+          this.input.lastMouseX = e.clientX;
+          this.input.lastMouseY = e.clientY;
+          if (!this.input.dragMoved && Math.hypot(e.clientX - this.input.dragStartX, e.clientY - this.input.dragStartY) > 4) {
+            this.input.dragMoved = true;
+            this.input.mouseLeft = false; // Cancel mining once dragging to look
+          }
+          this.player.yaw += dx * sens * 1.35;
+          this.player.pitch = clamp(this.player.pitch - dy * sens * 1.35, -1.55, 1.55);
         }
-        const mx = clamp(e.movementX, -120, 120);
-        const my = clamp(e.movementY, -120, 120);
-        const sens = 0.0022 * this.settings.sensitivity;
-        this.player.yaw += mx * sens;
-        this.player.pitch = clamp(this.player.pitch - my * sens, -1.55, 1.55);
       });
 
       window.addEventListener('wheel', (e) => {
