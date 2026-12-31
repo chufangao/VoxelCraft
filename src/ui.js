@@ -37,6 +37,7 @@
         crosshair: $('crosshair'),
         debugHud: $('debug-hud'),
         toast: $('toast'),
+        realmBadge: $('realm-badge'),
         hud: $('hud'),
         itemLabel: $('item-label'),
         statusBars: $('status-bars'),
@@ -49,6 +50,7 @@
         splashText: $('splash-text'),
         btnModeSurvival: $('btn-mode-survival'),
         btnModeCreative: $('btn-mode-creative'),
+        realmSelect: $('realm-select'),
         seedInput: $('seed-input'),
         btnRandomSeed: $('btn-random-seed'),
         btnPlay: $('btn-play'),
@@ -111,7 +113,8 @@
       e.btnPlay.addEventListener('click', () => {
         g.sound.init();
         g.sound.playClick();
-        g.startNewWorld(e.seedInput.value.trim(), g.selectedMode);
+        const realmChoice = e.realmSelect ? e.realmSelect.value : 'auto';
+        g.startNewWorld(e.seedInput.value.trim(), g.selectedMode, realmChoice);
       });
       e.btnContinue.addEventListener('click', () => {
         g.sound.init();
@@ -231,6 +234,17 @@
       this.el.btnContinue.classList.toggle('hidden', !hasSave);
     }
 
+    updateRealmBadge(realm) {
+      if (!this.el.realmBadge) return;
+      if (!realm) {
+        this.el.realmBadge.classList.add('hidden');
+        return;
+      }
+      this.el.realmBadge.textContent = realm.name;
+      this.el.realmBadge.classList.toggle('liminal', realm.category === 'liminal');
+      this.el.realmBadge.classList.remove('hidden');
+    }
+
     showTitle() {
       this.el.titleScreen.classList.remove('hidden');
       this.el.pauseMenu.classList.add('hidden');
@@ -239,6 +253,7 @@
       this.el.hud.classList.add('hidden');
       this.el.crosshair.classList.add('hidden');
       this.el.debugHud.classList.add('hidden');
+      if (this.el.realmBadge) this.el.realmBadge.classList.add('hidden');
     }
 
     showPlayingHUD() {
@@ -248,6 +263,7 @@
       this.el.deathScreen.classList.add('hidden');
       this.el.hud.classList.remove('hidden');
       this.el.crosshair.classList.remove('hidden');
+      this.updateRealmBadge(this.game.world ? this.game.world.realm : null);
       this.refreshHUD();
     }
 
@@ -330,6 +346,7 @@
       if (!visible) return;
       this.el.debugHud.textContent =
         `VoxelCraft WebGL2 (0-Dep) | ${info.fps} FPS\n` +
+        `Realm: ${info.realmName}\n` +
         `XYZ: ${info.x.toFixed(1)} / ${info.y.toFixed(1)} / ${info.z.toFixed(1)} (Chunk ${info.cx}, ${info.cz})\n` +
         `Facing: ${info.facing} | Biome: ${info.biome}\n` +
         `Light: Sky ${info.skyLight} / Block ${info.blockLight} | Time: ${info.timeStr}\n` +

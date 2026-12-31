@@ -39,6 +39,23 @@
     GLOWSTONE: 33,
     BOOKSHELF: 34,
     TNT: 35,
+    WALLPAPER: 36,
+    DAMP_CARPET: 37,
+    CEILING_TILE: 38,
+    FLUORESCENT: 39,
+    POOL_TILE: 40,
+    SKYLIGHT: 41,
+    CONCRETE: 42,
+    HAZARD_STRIPE: 43,
+    ASPHALT: 44,
+    HOTEL_CARPET: 45,
+    HOTEL_WALL: 46,
+    MALL_TILE: 47,
+    SUBWAY_TILE: 48,
+    CHECKER_TILE: 49,
+    NEON_CYAN: 50,
+    NEON_PINK: 51,
+    PLASTER_WHITE: 52,
   };
 
   // Non-block Item / Tool IDs (100+)
@@ -121,8 +138,25 @@
     TNT_SIDE: 44,
     TNT_BOTTOM: 45,
     CRACK_0: 46, // 46..55 = 10 break stages
+    WALLPAPER: 56,
+    DAMP_CARPET: 57,
+    CEILING_TILE: 58,
+    FLUORESCENT: 59,
+    POOL_TILE: 60,
+    SKYLIGHT: 61,
+    CONCRETE: 62,
+    HAZARD_STRIPE: 63,
+    ASPHALT: 64,
+    HOTEL_CARPET: 65,
+    HOTEL_WALL: 66,
+    MALL_TILE: 67,
+    SUBWAY_TILE: 68,
+    CHECKER_TILE: 69,
+    NEON_CYAN: 70,
+    NEON_PINK: 71,
+    PLASTER_WHITE: 72,
   };
-  const TOTAL_TILES = 56;
+  const TOTAL_TILES = 73;
 
   // Block definitions
   const BLOCK_DEFS = {};
@@ -287,6 +321,57 @@
     name: 'TNT', hardness: 0.2, tool: 'hand', sound: 'grass', interactive: true,
     tex: { top: TILE.TNT_TOP, bottom: TILE.TNT_BOTTOM, side: TILE.TNT_SIDE },
   });
+  defBlock(BLOCK.WALLPAPER, {
+    name: 'Yellow Wallpaper', hardness: 1.0, tool: 'axe', sound: 'wood', tex: TILE.WALLPAPER,
+  });
+  defBlock(BLOCK.DAMP_CARPET, {
+    name: 'Damp Carpet', hardness: 0.5, tool: 'hand', sound: 'grass', tex: TILE.DAMP_CARPET,
+  });
+  defBlock(BLOCK.CEILING_TILE, {
+    name: 'Ceiling Tile', hardness: 0.8, tool: 'pickaxe', sound: 'stone', tex: TILE.CEILING_TILE,
+  });
+  defBlock(BLOCK.FLUORESCENT, {
+    name: 'Fluorescent Light', light: 15, hardness: 0.4, tool: 'hand', sound: 'glass', tex: TILE.FLUORESCENT,
+  });
+  defBlock(BLOCK.POOL_TILE, {
+    name: 'Pool Ceramic Tile', hardness: 1.4, tool: 'pickaxe', sound: 'stone', tex: TILE.POOL_TILE,
+  });
+  defBlock(BLOCK.SKYLIGHT, {
+    name: 'Atrium Skylight', light: 15, hardness: 0.4, tool: 'hand', sound: 'glass', tex: TILE.SKYLIGHT,
+  });
+  defBlock(BLOCK.CONCRETE, {
+    name: 'Raw Concrete', hardness: 2.2, tool: 'pickaxe', sound: 'stone', tex: TILE.CONCRETE,
+  });
+  defBlock(BLOCK.HAZARD_STRIPE, {
+    name: 'Hazard Concrete', hardness: 2.0, tool: 'pickaxe', sound: 'stone', tex: TILE.HAZARD_STRIPE,
+  });
+  defBlock(BLOCK.ASPHALT, {
+    name: 'Asphalt', hardness: 2.0, tool: 'pickaxe', sound: 'stone', tex: TILE.ASPHALT,
+  });
+  defBlock(BLOCK.HOTEL_CARPET, {
+    name: 'Burgundy Carpet', hardness: 0.5, tool: 'hand', sound: 'grass', tex: TILE.HOTEL_CARPET,
+  });
+  defBlock(BLOCK.HOTEL_WALL, {
+    name: 'Hotel Wallpaper', hardness: 1.1, tool: 'axe', sound: 'wood', tex: TILE.HOTEL_WALL,
+  });
+  defBlock(BLOCK.MALL_TILE, {
+    name: 'Mall Terrazzo', hardness: 1.4, tool: 'pickaxe', sound: 'stone', tex: TILE.MALL_TILE,
+  });
+  defBlock(BLOCK.SUBWAY_TILE, {
+    name: 'Subway Tile', hardness: 1.5, tool: 'pickaxe', sound: 'stone', tex: TILE.SUBWAY_TILE,
+  });
+  defBlock(BLOCK.CHECKER_TILE, {
+    name: 'Checkerboard Tile', hardness: 1.2, tool: 'pickaxe', sound: 'stone', tex: TILE.CHECKER_TILE,
+  });
+  defBlock(BLOCK.NEON_CYAN, {
+    name: 'Cyan Neon', light: 14, hardness: 0.4, tool: 'hand', sound: 'glass', tex: TILE.NEON_CYAN,
+  });
+  defBlock(BLOCK.NEON_PINK, {
+    name: 'Magenta Neon', light: 14, hardness: 0.4, tool: 'hand', sound: 'glass', tex: TILE.NEON_PINK,
+  });
+  defBlock(BLOCK.PLASTER_WHITE, {
+    name: 'White Plaster', hardness: 1.2, tool: 'pickaxe', sound: 'stone', tex: TILE.PLASTER_WHITE,
+  });
 
   // Non-block item definitions
   const ITEM_DEFS = {
@@ -368,8 +453,10 @@
     BLOCK.OAK_LOG, BLOCK.OAK_PLANKS, BLOCK.OAK_LEAVES, BLOCK.BIRCH_LOG, BLOCK.BIRCH_PLANKS, BLOCK.BIRCH_LEAVES, BLOCK.SPRUCE_LOG, BLOCK.SPRUCE_LEAVES, BLOCK.CACTUS,
     BLOCK.BRICKS, BLOCK.GLASS, BLOCK.BOOKSHELF, BLOCK.CRAFTING_TABLE, BLOCK.FURNACE, BLOCK.TORCH, BLOCK.GLOWSTONE, BLOCK.TNT, BLOCK.BEDROCK,
     BLOCK.COAL_ORE, BLOCK.IRON_ORE, BLOCK.GOLD_ORE, BLOCK.DIAMOND_ORE, BLOCK.TALL_GRASS, BLOCK.POPPY, BLOCK.DANDELION, BLOCK.WATER, ITEM.APPLE,
+    BLOCK.WALLPAPER, BLOCK.DAMP_CARPET, BLOCK.CEILING_TILE, BLOCK.FLUORESCENT, BLOCK.POOL_TILE, BLOCK.SKYLIGHT, BLOCK.CONCRETE, BLOCK.HAZARD_STRIPE, BLOCK.ASPHALT,
+    BLOCK.HOTEL_CARPET, BLOCK.HOTEL_WALL, BLOCK.MALL_TILE, BLOCK.SUBWAY_TILE, BLOCK.CHECKER_TILE, BLOCK.NEON_CYAN, BLOCK.NEON_PINK, BLOCK.PLASTER_WHITE, ITEM.PORKCHOP,
     ITEM.DIAMOND_PICKAXE, ITEM.DIAMOND_AXE, ITEM.DIAMOND_SHOVEL, ITEM.DIAMOND_SWORD,
-    ITEM.IRON_PICKAXE, ITEM.IRON_AXE, ITEM.IRON_SHOVEL, ITEM.IRON_SWORD, ITEM.PORKCHOP,
+    ITEM.IRON_PICKAXE, ITEM.IRON_AXE, ITEM.IRON_SHOVEL, ITEM.IRON_SWORD,
   ];
 
   VC.BLOCK = BLOCK;

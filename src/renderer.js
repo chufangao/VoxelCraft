@@ -54,6 +54,7 @@
 
   uniform sampler2DArray uTex;
   uniform float uSunBright;
+  uniform float uAmbientMin;
   uniform vec3 uFogColor;
   uniform float uFogStart;
   uniform float uFogEnd;
@@ -72,12 +73,12 @@
     vec4 tex = texture(uTex, vec3(uv, floor(vTile + 0.5)));
     if (tex.a < 0.08) discard;
 
-    // Combine skylight (scaled by time of day) and warm blocklight (torches/glowstone)
+    // Combine skylight (scaled by time of day) and warm blocklight (torches/fluorescents/skylights)
     float skyI = vSky * mix(0.16, 1.0, uSunBright);
     vec3 skyCol = mix(vec3(0.45, 0.55, 0.85), vec3(1.0, 0.99, 0.95), uSunBright) * skyI;
-    vec3 blkCol = vec3(1.05, 0.78, 0.48) * pow(vBlock, 1.25);
+    vec3 blkCol = vec3(1.02, 0.94, 0.82) * pow(vBlock, 1.15);
     vec3 lighting = max(skyCol, blkCol);
-    lighting = max(lighting, vec3(0.085, 0.095, 0.12));
+    lighting = max(lighting, vec3(uAmbientMin, uAmbientMin * 1.02, uAmbientMin * 1.06));
 
     vec3 col = tex.rgb * lighting * vShade;
 
@@ -335,7 +336,7 @@
         for (const n of names) obj[n] = gl.getUniformLocation(prog, n);
         return obj;
       };
-      this.uTerrain = u(this.terrainProg, ['uVP', 'uCamPos', 'uTime', 'uIsWater', 'uTex', 'uSunBright', 'uFogColor', 'uFogStart', 'uFogEnd', 'uUnderwater']);
+      this.uTerrain = u(this.terrainProg, ['uVP', 'uCamPos', 'uTime', 'uIsWater', 'uTex', 'uSunBright', 'uAmbientMin', 'uFogColor', 'uFogStart', 'uFogEnd', 'uUnderwater']);
       this.uSky = u(this.skyProg, ['uInvVP', 'uSunDir', 'uZenithColor', 'uHorizonColor', 'uStarVis', 'uSunsetGlow']);
       this.uBox = u(this.boxProg, ['uMVP', 'uModel', 'uCamPos', 'uColor', 'uLight', 'uFogColor', 'uFogStart', 'uFogEnd', 'uUseFog']);
       this.uLine = u(this.lineProg, ['uMVP', 'uColor']);
@@ -569,12 +570,23 @@
 
       const frustum = mat4.extractFrustumPlanes(this.vp);
       const atm = this.computeAtmosphere(timeOfDay);
+      const realm = world.realm || null;
+      const customAtm = realm && realm.atmosphere ? realm.atmosphere : null;
+
+      if (customAtm) {
+        atm.sunBright = customAtm.sunBright;
+        atm.zenith = customAtm.zenith;
+        atm.horizon = customAtm.horizon;
+        atm.starVis = customAtm.starVis;
+        atm.sunsetGlow = customAtm.sunsetGlow;
+      }
 
       const fogColor = underwater
         ? [0.08 * atm.sunBright + 0.03, 0.28 * atm.sunBright + 0.08, 0.52 * atm.sunBright + 0.14]
-        : atm.horizon;
-      const fogStart = Math.max(18, (renderDist - 2) * CHUNK_SIZE);
-      const fogEnd = renderDist * CHUNK_SIZE;
+        : (customAtm ? customAtm.fogColor : atm.horizon);
+      const fogStart = customAtm ? customAtm.fogStart : Math.max(18, (renderDist - 2) * CHUNK_SIZE);
+      const fogEnd = customAtm ? Math.min(customAtm.fogEnd, renderDist * CHUNK_SIZE) : renderDist * CHUNK_SIZE;
+      const ambientMin = customAtm ? (0.14 + customAtm.sunBright * 0.22) : 0.09;
 
       gl.clearColor(fogColor[0], fogColor[1], fogColor[2], 1.0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -619,6 +631,7 @@
       gl.uniform1f(this.uTerrain.uTime, timeSec);
       gl.uniform1i(this.uTerrain.uIsWater, 0);
       gl.uniform1f(this.uTerrain.uSunBright, atm.sunBright);
+      gl.uniform1f(this.uTerrain.uAmbientMin, ambientMin);
       gl.uniform3fv(this.uTerrain.uFogColor, fogColor);
       gl.uniform1f(this.uTerrain.uFogStart, fogStart);
       gl.uniform1f(this.uTerrain.uFogEnd, fogEnd);
@@ -663,8 +676,9 @@
       if (mobs) drawBoxes(mobs.collectBoxes(), 1.0);
       if (particles) drawBoxes(particles.collectBoxes(), 1.0);
 
-      // Drifting Blocky Clouds at y=98
-      if (!underwater) {
+      // Drifting Blocky Clouds at y=98 (only in open-sky realms)
+      const showClouds = !underwater && (!realm || realm.clouds !== false);
+      if (showClouds) {
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         const cloudBright = lerp(0.22, 0.98, atm.sunBright);

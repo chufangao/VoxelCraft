@@ -205,6 +205,62 @@
         playPianoNote(fifth * 0.5, 0.45, 0.038);
       }
     }
+
+    // Subtle procedural liminal space ambience ('hum' | 'echo' | 'dream')
+    updateLiminalAmbient(dt, mode) {
+      if (!this.musicEnabled || !this.ctx || this.volume <= 0.01) return;
+      this.musicTimer += dt;
+      if (this.musicTimer < this.nextNoteIn) return;
+      this.musicTimer = 0;
+      const now = this.ctx.currentTime;
+
+      if (mode === 'hum') {
+        // Distant eerie 60Hz/120Hz fluorescent electrical hum pulse
+        this.nextNoteIn = 3.2;
+        const osc = this.ctx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.value = 60;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = 210;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.022, now + 0.6);
+        g.gain.linearRampToValueAtTime(0.018, now + 2.8);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + 3.6);
+        osc.connect(filter);
+        filter.connect(g);
+        g.connect(this.masterGain);
+        osc.start(now);
+        osc.stop(now + 3.7);
+      } else if (mode === 'echo') {
+        // Serene echoing water droplet / cavernous atrium chime
+        this.nextNoteIn = 2.4 + Math.random() * 3.2;
+        const freqs = [392.0, 440.0, 523.25, 587.33, 659.25];
+        const f = freqs[(Math.random() * freqs.length) | 0];
+        this._playTone(f, f * 1.15, 0.22, 'sine', 0.045);
+        setTimeout(() => this._playTone(f, f * 1.12, 0.28, 'sine', 0.022), 280);
+        setTimeout(() => this._playTone(f, f * 1.1, 0.32, 'sine', 0.01), 580);
+      } else if (mode === 'dream') {
+        // Slow liminal detuned synth pad chord
+        this.nextNoteIn = 4.2 + Math.random() * 3.5;
+        const chord = [174.61, 220.0, 261.63, 329.63, 392.0];
+        const base = chord[(Math.random() * chord.length) | 0];
+        for (const mult of [1, 1.006, 1.5]) {
+          const osc = this.ctx.createOscillator();
+          osc.type = 'sine';
+          osc.frequency.value = base * mult;
+          const g = this.ctx.createGain();
+          g.gain.setValueAtTime(0.0001, now);
+          g.gain.linearRampToValueAtTime(0.024, now + 1.2);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + 4.8);
+          osc.connect(g);
+          g.connect(this.masterGain);
+          osc.start(now);
+          osc.stop(now + 4.9);
+        }
+      }
+    }
   }
 
   VC.SoundEngine = SoundEngine;

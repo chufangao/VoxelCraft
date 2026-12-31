@@ -7,7 +7,17 @@ A **zero-dependency** Minecraft clone written in pure vanilla JavaScript, raw We
 ## Features
 
 - **Pure WebGL2 Voxel Engine**: Custom shaders, `TEXTURE_2D_ARRAY` procedural 16×16 pixel-art textures (zero atlas bleeding), frustum culling, per-vertex 4-level Ambient Occlusion (AO), directional face shading, animated translucent water, crossed flora, and 3D torches.
-- **Infinite Procedural World**: Seeded Perlin 2D/3D terrain with **Plains, Forest, Desert, Mountains, Snowy Taiga, Beaches, and Oceans**, 3D caves, depth-tiered ore veins (Coal, Iron, Gold, Diamond), seamless cross-chunk trees (Oak, Birch, Spruce), and a starter cottage near spawn.
+- **Infinite Procedural World & 10 Liminal Spaces (50/50)**: By default, every new seed rolls a **50% Regular Minecraft Overworld** (Plains, Forest, Desert, Mountains, Snowy Taiga, Beaches, Oceans, 3D caves, ores, trees, starter cottage) or **50% Liminal Space** across 10 handcrafted infinite realms — or pick any realm directly from the Title Screen:
+  1. **Level 0 — The Backrooms** (yellow wallpaper maze, damp carpet, humming fluorescent drop-ceiling)
+  2. **Level 37 — The Poolrooms** (glossy white ceramic basins, turquoise water, arched colonnades, skylights)
+  3. **The Dead Mall** (abandoned 90s two-story terrazzo atrium, glass storefronts, neon fascia)
+  4. **Level 5 — The Endless Hotel** (burgundy carpet corridors, vintage striped walls, identical dimly lit rooms)
+  5. **Level 1 — Endless Parking Deck** (multi-level raw concrete decks, hazard-striped pillars, ramps)
+  6. **Level 94 — Dreamcore Suburbia** (uncannily smooth green hills, empty roads, identical minimal houses)
+  7. **The Ghost Subway** (glossy white tile tunnels, yellow safety platform edges, empty twin tracks)
+  8. **The Checkerboard Void** (infinite B&W checkerboard plaza, vaporwave neon arches, impossible stairs)
+  9. **The Endless Archive** (towering multi-story mahogany bookshelf galleries & chandeliers)
+  10. **Brutalist Megastructure** (colossal misty concrete monoliths & suspended skybridges)
 - **Voxel Lighting & Day/Night Cycle**: Real-time BFS skylight & warm torch/glowstone blocklight propagation, dynamic sky dome with sunset glow, sun, moon, twinkling stars, and drifting blocky clouds.
 - **Authentic Minecraft Physics**: Axis-separated AABB collision, gravity, jumping, sprinting (with FOV boost), sneaking with ledge-fall protection, swimming & underwater oxygen, fall damage, and Creative flight.
 - **Survival & Creative Modes**: Health, hunger, progressive block breaking with 10-stage crack animations, tool tiers (Wood, Stone, Iron, Diamond), 36-slot inventory, **2×2 & 3×3 Crafting** + 1-click Quick Craft recipe book, edible food, TNT detonation, and roaming articulated mobs (Pigs, Sheep, Cows, and nighttime Zombies).

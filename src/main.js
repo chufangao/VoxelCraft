@@ -28,7 +28,7 @@
       this.gameMode = 'survival';
       this.showDebug = false;
 
-      this.world = new VC.World('voxelcraft-1');
+      this.world = new VC.World('voxelcraft-1', 'overworld');
       this.player = new VC.Player();
       this.mobs = new VC.MobManager();
       this.particles = new VC.ParticleSystem();
@@ -112,7 +112,7 @@
       this.world.chunks.clear();
     }
 
-    startNewWorld(seedStr, mode) {
+    startNewWorld(seedStr, mode, realmChoice = 'auto') {
       // Request pointer lock FIRST while user click gesture is still fresh!
       this.state = 'playing';
       this.ui.showPlayingHUD();
@@ -120,7 +120,7 @@
 
       this._disposeWorld();
       this.gameMode = mode;
-      this.world = new VC.World(seedStr || String(Math.floor(100000 + Math.random() * 8999999)));
+      this.world = new VC.World(seedStr || String(Math.floor(100000 + Math.random() * 8999999)), realmChoice);
       this.mobs.reset();
       this.particles.particles = [];
       this.timeOfDay = 0.22;
@@ -130,8 +130,10 @@
       this.player.resetInventory(mode);
       this.player.respawn(this.world);
 
+      this.ui.updateRealmBadge(this.world.realm);
       this.ui.refreshHUD();
-      this.ui.showToast(`World created (Seed: ${this.world.seedText})`);
+      const tag = this.world.realm.category === 'liminal' ? 'Liminal Space' : 'World';
+      this.ui.showToast(`${tag}: ${this.world.realm.name} (Seed: ${this.world.seedText})`, 3.4);
       this._updatePointerHint();
     }
 
@@ -148,7 +150,7 @@
         this._disposeWorld();
         this.gameMode = data.gameMode || 'survival';
         this.timeOfDay = typeof data.timeOfDay === 'number' ? data.timeOfDay : 0.22;
-        this.world = new VC.World(data.seed || 'voxelcraft-1');
+        this.world = new VC.World(data.seed || 'voxelcraft-1', data.realmId || 'overworld');
         this.world.loadEdits(data.edits || []);
         this.mobs.reset();
 
@@ -156,13 +158,14 @@
         this.player.deserialize(data.player);
         this._bootstrapArea(this.player.x, this.player.z, Math.min(2, this.settings.renderDist));
 
+        this.ui.updateRealmBadge(this.world.realm);
         this.ui.refreshHUD();
-        this.ui.showToast('Saved world loaded!');
+        this.ui.showToast(`Loaded: ${this.world.realm.name}`);
         this._updatePointerHint();
       } catch (err) {
         console.error('Failed to load save:', err);
         this.ui.showToast('Failed to load save — starting fresh');
-        this.startNewWorld('', this.selectedMode);
+        this.startNewWorld('', this.selectedMode, 'auto');
       }
     }
 
@@ -170,6 +173,7 @@
       try {
         const payload = {
           seed: this.world.seedText,
+          realmId: this.world.realmId,
           gameMode: this.gameMode,
           timeOfDay: this.timeOfDay,
           player: this.player.serialize(),
@@ -725,10 +729,18 @@
           this.player.update(dt, this.input, this.world, this.sound, this.gameMode);
           this._updateMining(dt);
           this.particles.update(dt);
-          this.sound.updateAmbient(dt, true);
 
-          const sunY = Math.sin(this.timeOfDay * Math.PI * 2);
-          this.mobs.update(dt, this.world, this.player, sunY, this.sound, this.gameMode);
+          const realm = this.world.realm;
+          if (realm && realm.category === 'liminal') {
+            this.sound.updateLiminalAmbient(dt, realm.audioMode);
+          } else {
+            this.sound.updateAmbient(dt, true);
+          }
+
+          if (!realm || realm.allowMobs) {
+            const sunY = Math.sin(this.timeOfDay * Math.PI * 2);
+            this.mobs.update(dt, this.world, this.player, sunY, this.sound, this.gameMode);
+          }
 
           if (this.player.dead) {
             this.state = 'dead';
@@ -776,6 +788,7 @@
         const [skyL, blkL] = this.world.getLight(px, py + 1, pz);
         this.ui.updateDebugHUD(this.showDebug, {
           fps: this.fps,
+          realmName: this.world.realm ? this.world.realm.name : 'Overworld',
           x: this.player.x,
           y: this.player.y,
           z: this.player.z,

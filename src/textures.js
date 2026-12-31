@@ -533,6 +533,227 @@
       });
     }
 
+    // 56: WALLPAPER (Backrooms damp mono-yellow subtle vertical/chevron pattern)
+    tiles[TILE.WALLPAPER] = makeTileCanvas((ctx) => {
+      fillNoisy(ctx, '#cfc378', 8, 256);
+      ctx.fillStyle = '#bfb162';
+      for (let x = 0; x < 16; x += 4) ctx.fillRect(x, 0, 1, 16);
+      // Subtle arrow/diamond wallpaper motif
+      ctx.fillStyle = '#b4a554';
+      for (let y = 2; y < 16; y += 6) {
+        for (let x = 2; x < 16; x += 4) {
+          ctx.fillRect(x, y, 1, 2);
+          ctx.fillRect(x - 1, y + 1, 3, 1);
+        }
+      }
+      // Subtle damp baseboard stain at bottom
+      ctx.fillStyle = '#8b7b43';
+      ctx.fillRect(0, 14, 16, 2);
+    });
+
+    // 57: DAMP_CARPET (Backrooms moist tan-mustard carpet)
+    tiles[TILE.DAMP_CARPET] = makeTileCanvas((ctx) => {
+      fillNoisy(ctx, '#9f9058', 14, 257, (c, x, y, r) => {
+        if (r() < 0.14) {
+          c.fillStyle = '#7e703f';
+          c.fillRect(x, y, 1, 1);
+        }
+      });
+    });
+
+    // 58: CEILING_TILE (Office acoustic drop-ceiling with aluminum grid)
+    tiles[TILE.CEILING_TILE] = makeTileCanvas((ctx) => {
+      fillNoisy(ctx, '#dcd7c2', 7, 258, (c, x, y, r) => {
+        if (r() < 0.12) {
+          c.fillStyle = '#a8a28d';
+          c.fillRect(x, y, 1, 1);
+        }
+      });
+      ctx.fillStyle = '#8f8b7a';
+      ctx.fillRect(0, 0, 16, 1);
+      ctx.fillRect(0, 0, 1, 16);
+      ctx.fillRect(0, 15, 16, 1);
+      ctx.fillRect(15, 0, 1, 16);
+    });
+
+    // 59: FLUORESCENT (Bright recessed buzzing office light panel)
+    tiles[TILE.FLUORESCENT] = makeTileCanvas((ctx) => {
+      ctx.fillStyle = '#b4b09b';
+      ctx.fillRect(0, 0, 16, 16);
+      ctx.fillStyle = '#fffde6';
+      ctx.fillRect(1, 1, 14, 14);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(2, 2, 12, 12);
+      ctx.fillStyle = '#e7e4c5';
+      ctx.fillRect(1, 7, 14, 1);
+    });
+
+    // 60: POOL_TILE (Poolrooms glossy white / pale aqua 4x4 glazed ceramic grid)
+    tiles[TILE.POOL_TILE] = makeTileCanvas((ctx) => {
+      fillNoisy(ctx, '#edf6f7', 5, 260);
+      ctx.fillStyle = '#a8cbd1';
+      for (let i = 0; i < 16; i += 4) {
+        ctx.fillRect(i, 0, 1, 16);
+        ctx.fillRect(0, i, 16, 1);
+      }
+      // Crisp specular corner glints
+      ctx.fillStyle = '#ffffff';
+      for (let y = 1; y < 16; y += 4) {
+        for (let x = 1; x < 16; x += 4) {
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    });
+
+    // 61: SKYLIGHT (Glowing pale cyan-white skylight diffuser)
+    tiles[TILE.SKYLIGHT] = makeTileCanvas((ctx) => {
+      ctx.fillStyle = '#d0e9ee';
+      ctx.fillRect(0, 0, 16, 16);
+      ctx.fillStyle = '#e9fbff';
+      ctx.fillRect(1, 1, 14, 14);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(3, 3, 10, 10);
+      ctx.fillStyle = '#a8c8d0';
+      ctx.fillRect(0, 0, 16, 1);
+      ctx.fillRect(0, 0, 1, 16);
+    });
+
+    // 62: CONCRETE (Poured brutalist grey concrete with subtle tie-holes & seams)
+    tiles[TILE.CONCRETE] = makeTileCanvas((ctx) => {
+      fillNoisy(ctx, '#8b8f94', 11, 262);
+      ctx.fillStyle = '#707479';
+      ctx.fillRect(0, 7, 16, 1);
+      ctx.fillRect(0, 15, 16, 1);
+      ctx.fillStyle = '#5c6065';
+      ctx.fillRect(3, 3, 1, 1);
+      ctx.fillRect(12, 3, 1, 1);
+      ctx.fillRect(3, 11, 1, 1);
+      ctx.fillRect(12, 11, 1, 1);
+    });
+
+    // 63: HAZARD_STRIPE (Yellow & black diagonal parking/subway safety stripe)
+    tiles[TILE.HAZARD_STRIPE] = makeTileCanvas((ctx) => {
+      for (let y = 0; y < 16; y++) {
+        for (let x = 0; x < 16; x++) {
+          const band = ((x + y) >> 2) & 1;
+          ctx.fillStyle = band === 0 ? '#dfb822' : '#262628';
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+      ctx.fillStyle = 'rgba(0,0,0,0.16)';
+      ctx.fillRect(0, 0, 16, 1);
+      ctx.fillRect(0, 15, 16, 1);
+    });
+
+    // 64: ASPHALT (Dark matte road surface)
+    tiles[TILE.ASPHALT] = makeTileCanvas((ctx) => {
+      fillNoisy(ctx, '#383b40', 12, 264, (c, x, y, r) => {
+        if (r() > 0.94) {
+          c.fillStyle = '#595d64';
+          c.fillRect(x, y, 1, 1);
+        }
+      });
+    });
+
+    // 65: HOTEL_CARPET (Deep burgundy geometric hotel carpet)
+    tiles[TILE.HOTEL_CARPET] = makeTileCanvas((ctx) => {
+      fillNoisy(ctx, '#6e1f2b', 9, 265);
+      ctx.fillStyle = '#9e3b38';
+      ctx.fillRect(0, 0, 16, 1);
+      ctx.fillRect(0, 8, 16, 1);
+      ctx.fillStyle = '#c28d44';
+      for (let y = 3; y < 16; y += 8) {
+        for (let x = 3; x < 16; x += 8) {
+          ctx.fillRect(x, y, 2, 2);
+          ctx.fillRect(x - 1, y + 1, 4, 1);
+          ctx.fillRect(x + 1, y - 1, 1, 4);
+        }
+      }
+    });
+
+    // 66: HOTEL_WALL (Vintage striped wallpaper + dark mahogany wainscoting)
+    tiles[TILE.HOTEL_WALL] = makeTileCanvas((ctx) => {
+      fillNoisy(ctx, '#8b7355', 6, 266);
+      ctx.fillStyle = '#735c42';
+      for (let x = 0; x < 16; x += 3) ctx.fillRect(x, 0, 1, 10);
+      ctx.fillStyle = '#472a1d';
+      ctx.fillRect(0, 10, 16, 6);
+      ctx.fillStyle = '#2e1910';
+      ctx.fillRect(0, 10, 16, 1);
+      ctx.fillRect(3, 12, 10, 3);
+      ctx.fillStyle = '#5c3827';
+      ctx.fillRect(4, 12, 8, 2);
+    });
+
+    // 67: MALL_TILE (90s pastel cream & seafoam-teal checkerboard terrazzo)
+    tiles[TILE.MALL_TILE] = makeTileCanvas((ctx) => {
+      for (let y = 0; y < 16; y++) {
+        for (let x = 0; x < 16; x++) {
+          const chk = ((x >> 3) + (y >> 3)) & 1;
+          ctx.fillStyle = chk === 0 ? '#ebe4d6' : '#a9d3ce';
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+      ctx.fillStyle = 'rgba(0,0,0,0.12)';
+      ctx.fillRect(0, 0, 16, 1);
+      ctx.fillRect(0, 8, 16, 1);
+      ctx.fillRect(0, 0, 1, 16);
+      ctx.fillRect(8, 0, 1, 16);
+    });
+
+    // 68: SUBWAY_TILE (Glossy white rectangular subway bricks with pale grout)
+    tiles[TILE.SUBWAY_TILE] = makeTileCanvas((ctx) => {
+      fillNoisy(ctx, '#e2e8e6', 5, 268);
+      ctx.fillStyle = '#9aa5a3';
+      for (let y = 0; y < 16; y += 4) ctx.fillRect(0, y, 16, 1);
+      for (let row = 0; row < 4; row++) {
+        const off = (row & 1) ? 4 : 0;
+        ctx.fillRect(off, row * 4 + 1, 1, 3);
+        ctx.fillRect((off + 8) % 16, row * 4 + 1, 1, 3);
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(1, 1, 6, 1);
+      ctx.fillRect(5, 5, 6, 1);
+    });
+
+    // 69: CHECKER_TILE (Surreal high-contrast black & white checkerboard)
+    tiles[TILE.CHECKER_TILE] = makeTileCanvas((ctx) => {
+      for (let y = 0; y < 16; y++) {
+        for (let x = 0; x < 16; x++) {
+          const chk = ((x >> 3) + (y >> 3)) & 1;
+          ctx.fillStyle = chk === 0 ? '#f2f2f6' : '#181822';
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    });
+
+    // 70: NEON_CYAN (Glowing electric cyan neon panel)
+    tiles[TILE.NEON_CYAN] = makeTileCanvas((ctx) => {
+      ctx.fillStyle = '#0e6678';
+      ctx.fillRect(0, 0, 16, 16);
+      ctx.fillStyle = '#33e8f5';
+      ctx.fillRect(2, 2, 12, 12);
+      ctx.fillStyle = '#c8ffff';
+      ctx.fillRect(4, 4, 8, 8);
+    });
+
+    // 71: NEON_PINK (Glowing vaporwave magenta-pink neon panel)
+    tiles[TILE.NEON_PINK] = makeTileCanvas((ctx) => {
+      ctx.fillStyle = '#7a195a';
+      ctx.fillRect(0, 0, 16, 16);
+      ctx.fillStyle = '#ff4ec4';
+      ctx.fillRect(2, 2, 12, 12);
+      ctx.fillStyle = '#ffd4f5';
+      ctx.fillRect(4, 4, 8, 8);
+    });
+
+    // 72: PLASTER_WHITE (Uncanny matte off-white suburban plaster)
+    tiles[TILE.PLASTER_WHITE] = makeTileCanvas((ctx) => {
+      fillNoisy(ctx, '#eceae0', 6, 272);
+      ctx.fillStyle = '#d4d1c4';
+      ctx.fillRect(0, 15, 16, 1);
+    });
+
     return tiles;
   }
 

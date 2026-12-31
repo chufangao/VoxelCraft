@@ -21,6 +21,7 @@
   <!-- Toast / Status Banner -->
   <div id="toast" class="hidden"></div>
   <div id="pointer-hint" class="hidden">Click screen to lock mouse &bull; or drag to look</div>
+  <div id="realm-badge" class="hidden"></div>
 
   <!-- Bottom HUD: Survival Bars + Hotbar -->
   <div id="hud" class="hidden">
@@ -48,13 +49,33 @@
     <div class="title-box">
       <div class="logo-wrap">
         <h1 class="game-logo">VOXELCRAFT</h1>
-        <div class="splash-text" id="splash-text">100% Zero Dependencies!</div>
+        <div class="splash-text" id="splash-text">50% Overworld, 50% Liminal!</div>
       </div>
-      <p class="subtitle">Pure WebGL2 Voxel Sandbox — Infinite Biomes, Caves, Lighting, Crafting &amp; Mobs</p>
+      <p class="subtitle">Pure WebGL2 Voxel Sandbox — Regular Overworld + 10 Procedural Liminal Spaces</p>
 
       <div class="mode-toggle-group">
         <button id="btn-mode-survival" class="mc-btn active" data-mode="survival">Survival Mode</button>
         <button id="btn-mode-creative" class="mc-btn" data-mode="creative">Creative Mode</button>
+      </div>
+
+      <div class="seed-row">
+        <label for="realm-select">World Realm</label>
+        <select id="realm-select">
+          <option value="auto" selected>🎲 Random (50% Overworld / 50% Liminal)</option>
+          <option value="overworld">🌍 Regular Overworld (Minecraft)</option>
+          <optgroup label="10 Liminal Spaces">
+            <option value="backrooms">1. Level 0 — The Backrooms</option>
+            <option value="poolrooms">2. Level 37 — The Poolrooms</option>
+            <option value="endless_mall">3. The Dead Mall</option>
+            <option value="infinite_hotel">4. Level 5 — The Endless Hotel</option>
+            <option value="parking_garage">5. Level 1 — Endless Parking Deck</option>
+            <option value="suburbia">6. Level 94 — Dreamcore Suburbia</option>
+            <option value="metro_station">7. The Ghost Subway</option>
+            <option value="checker_void">8. The Checkerboard Void</option>
+            <option value="infinite_library">9. The Endless Archive</option>
+            <option value="brutalist_monolith">10. Brutalist Megastructure</option>
+          </optgroup>
+        </select>
       </div>
 
       <div class="seed-row">
@@ -183,6 +204,7 @@
   <script defer src="src/textures.js"></script>
   <script defer src="src/audio.js"></script>
   <script defer src="src/world.js"></script>
+  <script defer src="src/liminal.js"></script>
   <script defer src="src/mesher.js"></script>
   <script defer src="src/mobs.js"></script>
   <script defer src="src/renderer.js"></script>

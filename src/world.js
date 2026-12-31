@@ -69,9 +69,11 @@
   }
 
   class World {
-    constructor(seedInput) {
+    constructor(seedInput, realmChoice = 'auto') {
       this.seedText = String(seedInput || Math.floor(Math.random() * 9999999));
       this.seed = hashString(this.seedText);
+      this.realmId = VC.liminal ? VC.liminal.pickRealmFromSeed(this.seed, realmChoice) : 'overworld';
+      this.realm = VC.liminal ? VC.liminal.REALMS[this.realmId] : { id: 'overworld', name: 'Regular Overworld', shortName: 'Overworld', category: 'regular', allowMobs: true, clouds: true, atmosphere: null };
 
       this.contNoise = new PerlinNoise(this.seed ^ 0x12345678);
       this.hillNoise = new PerlinNoise(this.seed ^ 0x9abcdef0);
@@ -96,6 +98,14 @@
 
     getChunk(cx, cz) {
       return this.chunks.get(`${cx},${cz}`) || null;
+    }
+
+    getSpawnPoint() {
+      if (this.realmId !== 'overworld' && VC.liminal) {
+        return VC.liminal.getSafeSpawn(this, this.realmId);
+      }
+      const sy = this.getSurfaceHeight(0, 0);
+      return { x: 0.5, y: sy + 1.5, z: 0.5 };
     }
 
     getColumnInfo(wx, wz) {
@@ -152,6 +162,7 @@
     }
 
     getBiomeAt(wx, wz) {
+      if (this.realmId !== 'overworld') return this.realm.shortName;
       return this.getColumnInfo(wx, wz).biome;
     }
 
@@ -175,6 +186,36 @@
       if (this.chunks.has(key)) return this.chunks.get(key);
 
       const chunk = new Chunk(cx, cz);
+
+      if (this.realmId !== 'overworld' && VC.liminal) {
+        VC.liminal.generateLiminalChunk(this, chunk, this.realmId);
+      } else {
+        this._generateOverworldChunk(chunk, cx, cz);
+      }
+
+      // Re-apply saved player block edits for this chunk
+      const saved = this.chunkEdits.get(key);
+      if (saved) {
+        for (let i = 0; i < saved.length; i++) {
+          const [lx, y, lz, id] = saved[i];
+          chunk.setBlock(lx, y, lz, id);
+        }
+      }
+
+      this.chunks.set(key, chunk);
+      this.computeChunkLight(chunk);
+
+      // Mark already-loaded neighbors dirty so seam faces & AO update
+      const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+      for (const [dx, dz] of dirs) {
+        const nb = this.getChunk(cx + dx, cz + dz);
+        if (nb) nb.dirtyMesh = true;
+      }
+
+      return chunk;
+    }
+
+    _generateOverworldChunk(chunk, cx, cz) {
       const wx0 = cx * CHUNK_SIZE;
       const wz0 = cz * CHUNK_SIZE;
 
@@ -316,27 +357,6 @@
         const baseH = this.getColumnInfo(10, 10).height;
         this._stampCottageIntoChunk(chunk, wx0, wz0, 10, baseH, 10);
       }
-
-      // 4. Re-apply saved player block edits for this chunk
-      const saved = this.chunkEdits.get(key);
-      if (saved) {
-        for (let i = 0; i < saved.length; i++) {
-          const [lx, y, lz, id] = saved[i];
-          chunk.setBlock(lx, y, lz, id);
-        }
-      }
-
-      this.chunks.set(key, chunk);
-      this.computeChunkLight(chunk);
-
-      // Mark already-loaded neighbors dirty so seam faces & AO update
-      const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
-      for (const [dx, dz] of dirs) {
-        const nb = this.getChunk(cx + dx, cz + dz);
-        if (nb) nb.dirtyMesh = true;
-      }
-
-      return chunk;
     }
 
     _stampTreeIntoChunk(chunk, wx0, wz0, tx, ty, tz, type, gx, gz) {

@@ -167,10 +167,10 @@
     }
 
     respawn(world) {
-      const sy = world.getSurfaceHeight(0, 0);
-      this.x = 0.5;
-      this.z = 0.5;
-      this.y = sy + 1.5;
+      const sp = world.getSpawnPoint ? world.getSpawnPoint() : { x: 0.5, y: world.getSurfaceHeight(0, 0) + 1.5, z: 0.5 };
+      this.x = sp.x;
+      this.y = sp.y;
+      this.z = sp.z;
       this.vx = this.vy = this.vz = 0;
       this.health = this.maxHealth;
       this.hunger = this.maxHunger;
