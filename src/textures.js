@@ -754,6 +754,173 @@
       ctx.fillRect(0, 15, 16, 1);
     });
 
+    // 73: STAINED_WALLPAPER (Peeling water-damaged Backrooms wallpaper with mold & exposed lath)
+    tiles[TILE.STAINED_WALLPAPER] = makeTileCanvas((ctx) => {
+      ctx.drawImage(tiles[TILE.WALLPAPER], 0, 0);
+      const rand = mulberry32(273);
+      for (let y = 0; y < 16; y++) {
+        for (let x = 0; x < 16; x++) {
+          const damp = (y / 16) * 0.55 + rand() * 0.5;
+          if (damp > 0.72) {
+            ctx.fillStyle = damp > 0.88 ? '#4a4126' : '#7c6e3c';
+            ctx.fillRect(x, y, 1, 1);
+          }
+        }
+      }
+      // Torn plaster patch
+      ctx.fillStyle = '#6c685e';
+      ctx.fillRect(9, 4, 4, 3);
+      ctx.fillRect(10, 3, 2, 5);
+    });
+
+    // 74: CRACKED_POOL_TILE (Chipped ceramic tile with dark hairline cracks & algae stain)
+    tiles[TILE.CRACKED_POOL_TILE] = makeTileCanvas((ctx) => {
+      ctx.drawImage(tiles[TILE.POOL_TILE], 0, 0);
+      ctx.fillStyle = '#3b5249';
+      ctx.fillRect(4, 3, 1, 3);
+      ctx.fillRect(5, 5, 2, 1);
+      ctx.fillRect(6, 6, 1, 3);
+      ctx.fillRect(11, 9, 2, 3);
+      // Algae / damp grime along bottom grout
+      ctx.fillStyle = 'rgba(54, 96, 72, 0.55)';
+      ctx.fillRect(0, 12, 16, 4);
+      ctx.fillRect(2, 8, 5, 4);
+    });
+
+    // 75: VENT_DUCT (Galvanized sheet-metal HVAC duct & louvered air grille)
+    tiles[TILE.VENT_DUCT] = makeTileCanvas((ctx) => {
+      fillNoisy(ctx, '#8e969d', 8, 275);
+      ctx.fillStyle = '#5a6066';
+      ctx.strokeStyle = '#5a6066';
+      ctx.strokeRect(0.5, 0.5, 15, 15);
+      // Corner rivets
+      ctx.fillStyle = '#cfd6dc';
+      ctx.fillRect(2, 2, 1, 1); ctx.fillRect(13, 2, 1, 1);
+      ctx.fillRect(2, 13, 1, 1); ctx.fillRect(13, 13, 1, 1);
+      // Louver slats
+      for (let y = 4; y <= 11; y += 2) {
+        ctx.fillStyle = '#2d3136';
+        ctx.fillRect(3, y, 10, 1);
+        ctx.fillStyle = '#aeb6bd';
+        ctx.fillRect(3, y + 1, 10, 1);
+      }
+    });
+
+    // 76: IRON_GRATE (See-through industrial steel mesh grate with cutout holes!)
+    tiles[TILE.IRON_GRATE] = makeTileCanvas((ctx) => {
+      for (let y = 0; y < 16; y++) {
+        for (let x = 0; x < 16; x++) {
+          const border = x === 0 || x === 15 || y === 0 || y === 15;
+          const bar = (x % 4 === 0) || (y % 4 === 0);
+          if (border || bar) {
+            ctx.fillStyle = border ? '#3a3e42' : ((x + y) & 1 ? '#555b61' : '#464b50');
+            ctx.fillRect(x, y, 1, 1);
+          }
+          // Non-bar pixels stay transparent for cutout floor grates!
+        }
+      }
+    });
+
+    // 77: EXIT_SIGN (Glowing emergency red/green EXIT sign box)
+    tiles[TILE.EXIT_SIGN] = makeTileCanvas((ctx) => {
+      ctx.fillStyle = '#26282b';
+      ctx.fillRect(0, 0, 16, 16);
+      ctx.fillStyle = '#dedede';
+      ctx.fillRect(1, 4, 14, 8);
+      ctx.fillStyle = '#d91e2a';
+      ctx.fillRect(2, 5, 12, 6);
+      // Crisp pixel "EXIT" lettering in bright white
+      ctx.fillStyle = '#fff5f5';
+      // E
+      ctx.fillRect(3, 6, 2, 1); ctx.fillRect(3, 6, 1, 4); ctx.fillRect(3, 8, 2, 1); ctx.fillRect(3, 9, 2, 1);
+      // X
+      ctx.fillRect(6, 6, 1, 1); ctx.fillRect(8, 6, 1, 1); ctx.fillRect(7, 7, 1, 2); ctx.fillRect(6, 9, 1, 1); ctx.fillRect(8, 9, 1, 1);
+      // I
+      ctx.fillRect(10, 6, 1, 4);
+      // T
+      ctx.fillRect(12, 6, 2, 1); ctx.fillRect(12, 7, 1, 3);
+    });
+
+    // 78: VENDING_FRONT (Glowing retro 90s illuminated soda/snack vending machine)
+    tiles[TILE.VENDING_FRONT] = makeTileCanvas((ctx) => {
+      ctx.fillStyle = '#1d2430';
+      ctx.fillRect(0, 0, 16, 16);
+      // Illuminated glass display window
+      ctx.fillStyle = '#d8f6ff';
+      ctx.fillRect(2, 2, 9, 10);
+      const canColors = ['#e63946', '#2a9d8f', '#f4a261', '#4361ee', '#e9c46a'];
+      for (let row = 0; row < 3; row++) {
+        ctx.fillStyle = '#5c6773';
+        ctx.fillRect(2, 4 + row * 3, 9, 1);
+        for (let col = 0; col < 4; col++) {
+          ctx.fillStyle = canColors[(row * 3 + col) % canColors.length];
+          ctx.fillRect(3 + col * 2, 2 + row * 3, 1, 2);
+        }
+      }
+      // Coin slot & keypad column
+      ctx.fillStyle = '#374151';
+      ctx.fillRect(12, 2, 2, 10);
+      ctx.fillStyle = '#52ff9a';
+      ctx.fillRect(12, 4, 2, 1);
+      ctx.fillStyle = '#ff595e';
+      ctx.fillRect(12, 6, 1, 1);
+      // Dispense chute
+      ctx.fillStyle = '#0d1017';
+      ctx.fillRect(3, 13, 8, 2);
+    });
+
+    // 79: RUSTED_METAL (Corroded industrial steel bulkhead with rust streaks)
+    tiles[TILE.RUSTED_METAL] = makeTileCanvas((ctx) => {
+      fillNoisy(ctx, '#565a5e', 10, 279, (c, x, y, r) => {
+        if (r() < 0.24) {
+          c.fillStyle = r() < 0.5 ? '#7a4424' : '#5e331b';
+          c.fillRect(x, y, 1, 1);
+        }
+      });
+      ctx.fillStyle = '#36393c';
+      ctx.fillRect(0, 0, 16, 1);
+      ctx.fillRect(0, 8, 16, 1);
+      ctx.fillRect(7, 0, 1, 16);
+    });
+
+    // 80: DARK_MARBLE (Polished charcoal-black marble with gold/white veining)
+    tiles[TILE.DARK_MARBLE] = makeTileCanvas((ctx) => {
+      fillNoisy(ctx, '#22242a', 7, 280);
+      ctx.fillStyle = '#454954';
+      ctx.fillRect(2, 1, 3, 1); ctx.fillRect(5, 2, 3, 1); ctx.fillRect(8, 3, 2, 1);
+      ctx.fillRect(1, 10, 4, 1); ctx.fillRect(5, 11, 4, 1); ctx.fillRect(9, 12, 3, 1);
+      ctx.fillStyle = '#9c8b65';
+      ctx.fillRect(4, 2, 2, 1); ctx.fillRect(7, 11, 2, 1);
+      ctx.strokeStyle = '#15161a';
+      ctx.strokeRect(0.5, 0.5, 15, 15);
+    });
+
+    // 81: TERRACOTTA_TILE (Warm terracotta red-ochre quarry floor tiles)
+    tiles[TILE.TERRACOTTA_TILE] = makeTileCanvas((ctx) => {
+      fillNoisy(ctx, '#a65438', 10, 281);
+      ctx.fillStyle = '#6e3522';
+      ctx.fillRect(0, 0, 16, 1);
+      ctx.fillRect(0, 8, 16, 1);
+      ctx.fillRect(0, 0, 1, 8);
+      ctx.fillRect(8, 0, 1, 8);
+      ctx.fillRect(4, 8, 1, 8);
+      ctx.fillRect(12, 8, 1, 8);
+    });
+
+    // 82: MOSSY_COBBLE (Ancient cobblestone overgrown with creeping green moss)
+    tiles[TILE.MOSSY_COBBLE] = makeTileCanvas((ctx) => {
+      ctx.drawImage(tiles[TILE.COBBLESTONE], 0, 0);
+      const rand = mulberry32(282);
+      for (let y = 0; y < 16; y++) {
+        for (let x = 0; x < 16; x++) {
+          if (rand() < 0.28) {
+            ctx.fillStyle = rand() < 0.5 ? '#3e6b2c' : '#55873a';
+            ctx.fillRect(x, y, 1, 1);
+          }
+        }
+      }
+    });
+
     return tiles;
   }
 

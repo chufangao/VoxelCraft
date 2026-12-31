@@ -11,6 +11,7 @@
 
   const BIOME = {
     OCEAN: 'Ocean',
+    RIVER: 'River',
     BEACH: 'Beach',
     PLAINS: 'Plains',
     FOREST: 'Forest',
@@ -130,32 +131,47 @@
         height = SEA_LEVEL + (cont + 0.11) * 18 + detail * 1.5;
       } else if (temp > 0.22 && moist < 0.06) {
         biome = BIOME.DESERT;
-        height = SEA_LEVEL + 4 + (cont + 0.11) * 20 + hills * 7 + detail * 2;
+        // Wind-sculpted asymmetrical sand dunes
+        const dune = Math.abs(Math.sin(wx * 0.03 + hills * 2.2)) * 4.5;
+        height = SEA_LEVEL + 3 + (cont + 0.11) * 18 + dune + hills * 5 + detail * 1.5;
       } else if (cont > 0.28 || ridged > 0.72) {
         biome = temp < -0.12 ? BIOME.TAIGA : BIOME.MOUNTAINS;
-        const mFactor = Math.max(0, cont - 0.18) * 58 + Math.max(0, ridged - 0.58) * 44;
-        height = SEA_LEVEL + 7 + mFactor + hills * 11 + detail * 3;
+        const mFactor = Math.max(0, cont - 0.18) * 62 + Math.max(0, ridged - 0.56) * 48;
+        height = SEA_LEVEL + 7 + mFactor + hills * 12 + detail * 3.5;
       } else if (temp < -0.22) {
         biome = BIOME.TAIGA;
         height = SEA_LEVEL + 6 + (cont + 0.11) * 26 + hills * 8 + detail * 2;
       } else if (moist > 0.05) {
         biome = BIOME.FOREST;
-        height = SEA_LEVEL + 5 + (cont + 0.11) * 22 + hills * 7 + detail * 2;
+        height = SEA_LEVEL + 5 + (cont + 0.11) * 22 + hills * 7.5 + detail * 2.2;
       } else {
         biome = BIOME.PLAINS;
         height = SEA_LEVEL + 4 + (cont + 0.11) * 14 + hills * 4.5 + detail * 1.5;
       }
 
+      // Carve winding domain-warped Rivers through inland terrain!
+      if (cont >= -0.11 && distSpawn > 26) {
+        const rNoise = Math.abs(this.moistNoise.noise2(wx * 0.0042 + hills * 0.22, wz * 0.0042 - hills * 0.22));
+        const riverBand = 0.022;
+        if (rNoise < riverBand) {
+          const t = rNoise / riverBand; // 0 at river center -> 1 at outer bank
+          const smoothT = t * t * (3 - 2 * t);
+          const bedH = SEA_LEVEL - 3.6;
+          height = bedH * (1 - smoothT) + height * smoothT;
+          if (height <= SEA_LEVEL + 1) biome = BIOME.RIVER;
+        }
+      }
+
       if (spawnBlend < 1) {
         const flatTarget = SEA_LEVEL + 6;
         height = flatTarget * (1 - spawnBlend) + height * spawnBlend;
-        if (distSpawn < 24 && (biome === BIOME.OCEAN || biome === BIOME.DESERT)) {
+        if (distSpawn < 24 && (biome === BIOME.OCEAN || biome === BIOME.DESERT || biome === BIOME.RIVER)) {
           biome = BIOME.PLAINS;
         }
       }
 
       const h = clamp(Math.floor(height), 6, CHUNK_HEIGHT - 16);
-      if (h <= SEA_LEVEL + 1 && biome !== BIOME.OCEAN && biome !== BIOME.TAIGA) {
+      if (h <= SEA_LEVEL + 1 && biome !== BIOME.OCEAN && biome !== BIOME.RIVER && biome !== BIOME.TAIGA) {
         biome = h < SEA_LEVEL ? BIOME.OCEAN : BIOME.BEACH;
       }
       return { height: h, biome };
@@ -219,10 +235,7 @@
       const wx0 = cx * CHUNK_SIZE;
       const wz0 = cz * CHUNK_SIZE;
 
-      const colHeights = new Int16Array(CHUNK_SIZE * CHUNK_SIZE);
-      const colBiomes = new Array(CHUNK_SIZE * CHUNK_SIZE);
-
-      // 1. Base terrain, biomes, caves, ores, water
+      // 1. Base terrain, rivers, biomes, caves, strata, ores, water & flora
       for (let lz = 0; lz < CHUNK_SIZE; lz++) {
         for (let lx = 0; lx < CHUNK_SIZE; lx++) {
           const wx = wx0 + lx;
@@ -230,54 +243,51 @@
           const info = this.getColumnInfo(wx, wz);
           const h = info.height;
           const biome = info.biome;
-          colHeights[(lz << 4) | lx] = h;
-          colBiomes[(lz << 4) | lx] = biome;
 
           chunk.setBlock(lx, 0, lz, BLOCK.BEDROCK);
 
           const isUnderwater = h < SEA_LEVEL;
           for (let y = 1; y <= h; y++) {
-            // Bedrock jagged transition at y=1..2
             if (y <= 2 && hash3D(wx, y, wz, this.seed ^ 91) < (3 - y) * 0.42) {
               chunk.setBlock(lx, y, lz, BLOCK.BEDROCK);
               continue;
             }
 
-            // 3D Caves (stay away from underwater ocean floor to avoid weird holes)
-            if (y >= 4 && y <= h - (isUnderwater ? 6 : 2)) {
+            // 3D Caves + occasional dramatic surface cave entrances on hillsides!
+            const surfaceMargin = (biome === BIOME.MOUNTAINS && h > SEA_LEVEL + 10) ? 0 : (isUnderwater ? 6 : 2);
+            if (y >= 4 && y <= h - surfaceMargin) {
               const ca = this.caveNoiseA.noise3(wx * 0.055, y * 0.075, wz * 0.055);
               const cb = this.caveNoiseB.noise3(wx * 0.055, y * 0.075, wz * 0.055);
               const ridge = ca * ca + cb * cb;
               if (ridge < 0.0115 || (y < 24 && ca > 0.34)) {
-                continue; // leave AIR
+                continue;
               }
             }
 
             let blockId = BLOCK.STONE;
             if (y === h) {
               if (isUnderwater) {
-                blockId = hash2D(wx, wz, this.seed ^ 12) < 0.3 ? BLOCK.GRAVEL : BLOCK.SAND;
-              } else if (biome === BIOME.DESERT || biome === BIOME.BEACH) {
+                blockId = hash2D(wx, wz, this.seed ^ 12) < 0.38 ? BLOCK.GRAVEL : BLOCK.SAND;
+              } else if (biome === BIOME.DESERT || biome === BIOME.BEACH || biome === BIOME.RIVER) {
                 blockId = BLOCK.SAND;
               } else if (biome === BIOME.TAIGA || h >= 64) {
                 blockId = h >= 68 ? BLOCK.SNOW_BLOCK : BLOCK.SNOW_GRASS;
-              } else if (biome === BIOME.MOUNTAINS && h >= 55) {
-                blockId = BLOCK.STONE;
+              } else if (biome === BIOME.MOUNTAINS && h >= 54) {
+                blockId = (y % 7 === 0) ? BLOCK.GRAVEL : BLOCK.STONE;
               } else {
                 blockId = BLOCK.GRASS;
               }
             } else if (y >= h - 3) {
               if (biome === BIOME.DESERT) {
-                blockId = y >= h - 2 ? BLOCK.SAND : BLOCK.SANDSTONE;
-              } else if (biome === BIOME.BEACH || isUnderwater) {
+                blockId = y >= h - 1 ? BLOCK.SAND : (y === 41 ? BLOCK.TERRACOTTA_TILE : BLOCK.SANDSTONE);
+              } else if (biome === BIOME.BEACH || biome === BIOME.RIVER || isUnderwater) {
                 blockId = BLOCK.SAND;
-              } else if (biome === BIOME.MOUNTAINS && h >= 55) {
+              } else if (biome === BIOME.MOUNTAINS && h >= 54) {
                 blockId = BLOCK.STONE;
               } else {
                 blockId = BLOCK.DIRT;
               }
             } else {
-              // Ores inside stone
               const r = hash3D(wx, y, wz, this.seed ^ 441);
               if (y <= 15 && r < 0.0045) blockId = BLOCK.DIAMOND_ORE;
               else if (y <= 26 && r < 0.011) blockId = BLOCK.GOLD_ORE;
@@ -288,35 +298,41 @@
             chunk.setBlock(lx, y, lz, blockId);
           }
 
-          // Water up to sea level
           if (h < SEA_LEVEL) {
             for (let y = h + 1; y <= SEA_LEVEL; y++) {
               chunk.setBlock(lx, y, lz, BLOCK.WATER);
             }
           }
 
-          // Surface flora (tall grass, poppies, dandelions, desert cactus)
+          // Surface flora, mossy boulders & saguaro cacti
           if (h > SEA_LEVEL) {
             const top = chunk.getBlock(lx, h, lz);
             const rFlora = hash2D(wx, wz, this.seed ^ 777);
             if (top === BLOCK.GRASS) {
-              if (rFlora < 0.095) chunk.setBlock(lx, h + 1, lz, BLOCK.TALL_GRASS);
-              else if (rFlora < 0.106) chunk.setBlock(lx, h + 1, lz, BLOCK.POPPY);
-              else if (rFlora < 0.117) chunk.setBlock(lx, h + 1, lz, BLOCK.DANDELION);
-            } else if (top === BLOCK.SAND && biome === BIOME.DESERT && rFlora < 0.007) {
-              const ch = 2 + ((hash2D(wx, wz, this.seed ^ 778) * 2) | 0);
+              if (rFlora < 0.10) chunk.setBlock(lx, h + 1, lz, BLOCK.TALL_GRASS);
+              else if (rFlora < 0.114) chunk.setBlock(lx, h + 1, lz, BLOCK.POPPY);
+              else if (rFlora < 0.128) chunk.setBlock(lx, h + 1, lz, BLOCK.DANDELION);
+              else if (rFlora > 0.9965 && Math.hypot(wx, wz) > 14) {
+                // Natural mossy boulder outcrop!
+                chunk.setBlock(lx, h + 1, lz, BLOCK.MOSSY_COBBLE);
+              }
+            } else if (top === BLOCK.SAND && biome === BIOME.DESERT && rFlora < 0.009) {
+              const ch = 2 + ((hash2D(wx, wz, this.seed ^ 778) * 3) | 0);
               for (let cy = 1; cy <= ch; cy++) chunk.setBlock(lx, h + cy, lz, BLOCK.CACTUS);
+              // Sandstone desert rock outcrop
+            } else if (top === BLOCK.SAND && biome === BIOME.DESERT && rFlora > 0.997) {
+              chunk.setBlock(lx, h + 1, lz, BLOCK.SANDSTONE);
             }
           }
         }
       }
 
-      // 2. Cross-chunk seamless Trees (jittered 6x6 world grid — zero chunk border clipping!)
+      // 2. Varied Cross-Chunk Trees (Ancient Great Oaks, Slender Birches, Layered Alpine Spruces)
       const GRID = 6;
-      const gMinX = Math.floor((wx0 - 4) / GRID);
-      const gMaxX = Math.floor((wx0 + CHUNK_SIZE + 4) / GRID);
-      const gMinZ = Math.floor((wz0 - 4) / GRID);
-      const gMaxZ = Math.floor((wz0 + CHUNK_SIZE + 4) / GRID);
+      const gMinX = Math.floor((wx0 - 5) / GRID);
+      const gMaxX = Math.floor((wx0 + CHUNK_SIZE + 5) / GRID);
+      const gMinZ = Math.floor((wz0 - 5) / GRID);
+      const gMaxZ = Math.floor((wz0 + CHUNK_SIZE + 5) / GRID);
 
       for (let gx = gMinX; gx <= gMaxX; gx++) {
         for (let gz = gMinZ; gz <= gMaxZ; gz++) {
@@ -325,46 +341,61 @@
           const tx = gx * GRID + ((rx * GRID) | 0);
           const tz = gz * GRID + ((rz * GRID) | 0);
 
-          // Keep immediate spawn (0, 0) clear for landing & starter cottage
-          if (Math.hypot(tx, tz) < 11) continue;
+          if (Math.hypot(tx, tz) < 12) continue;
 
           const info = this.getColumnInfo(tx, tz);
           if (info.height <= SEA_LEVEL + 1) continue;
 
           let chance = 0;
           let treeType = 'oak';
+          const vRoll = hash2D(gx, gz, this.seed ^ 305);
           if (info.biome === BIOME.FOREST) {
-            chance = 0.52;
-            treeType = hash2D(gx, gz, this.seed ^ 305) < 0.35 ? 'birch' : 'oak';
+            chance = 0.50;
+            treeType = vRoll < 0.30 ? 'birch' : vRoll > 0.82 ? 'great_oak' : 'oak';
           } else if (info.biome === BIOME.PLAINS) {
-            chance = 0.09;
-            treeType = 'oak';
+            chance = 0.08;
+            treeType = vRoll > 0.78 ? 'great_oak' : 'oak';
           } else if (info.biome === BIOME.TAIGA) {
-            chance = 0.36;
+            chance = 0.38;
             treeType = 'spruce';
           } else {
             continue;
           }
 
           if (hash2D(gx, gz, this.seed ^ 303) > chance) continue;
-
           this._stampTreeIntoChunk(chunk, wx0, wz0, tx, info.height + 1, tz, treeType, gx, gz);
         }
       }
 
-      // 3. Cozy Starter Cottage near spawn (around x=8, z=8) so the world has a welcoming landmark!
-      if (cx >= 0 && cx <= 1 && cz >= 0 && cz <= 1) {
+      // 3. Cozy Starter Cottage + Cobblestone Path near spawn (10, 10)
+      if (cx >= -1 && cx <= 1 && cz >= -1 && cz <= 1) {
         const baseH = this.getColumnInfo(10, 10).height;
         this._stampCottageIntoChunk(chunk, wx0, wz0, 10, baseH, 10);
+      }
+
+      // 4. Regional Procedural Ruins, Watchtowers & Desert Pyramids (every 64x64 world region!)
+      const REG = 64;
+      const rMinX = Math.floor((wx0 - 12) / REG);
+      const rMaxX = Math.floor((wx0 + CHUNK_SIZE + 12) / REG);
+      const rMinZ = Math.floor((wz0 - 12) / REG);
+      const rMaxZ = Math.floor((wz0 + CHUNK_SIZE + 12) / REG);
+
+      for (let rx = rMinX; rx <= rMaxX; rx++) {
+        for (let rz = rMinZ; rz <= rMaxZ; rz++) {
+          if (rx === 0 && rz === 0) continue; // Keep spawn region reserved for Starter Cottage
+          if (hash2D(rx, rz, this.seed ^ 901) > 0.55) continue;
+          const sx = rx * REG + 16 + ((hash2D(rx, rz, this.seed ^ 902) * 32) | 0);
+          const sz = rz * REG + 16 + ((hash2D(rx, rz, this.seed ^ 903) * 32) | 0);
+          const info = this.getColumnInfo(sx, sz);
+          if (info.height <= SEA_LEVEL + 1) continue;
+          this._stampLandmarkIntoChunk(chunk, wx0, wz0, sx, info.height, sz, info.biome, rx, rz);
+        }
       }
     }
 
     _stampTreeIntoChunk(chunk, wx0, wz0, tx, ty, tz, type, gx, gz) {
       const logId = type === 'birch' ? BLOCK.BIRCH_LOG : type === 'spruce' ? BLOCK.SPRUCE_LOG : BLOCK.OAK_LOG;
       const leafId = type === 'birch' ? BLOCK.BIRCH_LEAVES : type === 'spruce' ? BLOCK.SPRUCE_LEAVES : BLOCK.OAK_LEAVES;
-      const trunkH = type === 'spruce'
-        ? 6 + ((hash2D(gx, gz, this.seed ^ 310) * 3) | 0)
-        : 4 + ((hash2D(gx, gz, this.seed ^ 310) * 3) | 0);
 
       const put = (wx, wy, wz, id, overwrite = false) => {
         const lx = wx - wx0;
@@ -376,15 +407,40 @@
         }
       };
 
-      // Trunk
-      for (let y = 0; y < trunkH; y++) {
-        put(tx, ty + y, tz, logId, true);
+      if (type === 'great_oak') {
+        // Ancient Branching Great Oak with mossy root buttresses & multi-lobe crown!
+        const trunkH = 7 + ((hash2D(gx, gz, this.seed ^ 310) * 3) | 0);
+        for (let y = 0; y < trunkH; y++) put(tx, ty + y, tz, logId, true);
+        // Root buttresses
+        put(tx - 1, ty, tz, BLOCK.MOSSY_COBBLE, true);
+        put(tx + 1, ty, tz, logId, true);
+        put(tx, ty, tz - 1, logId, true);
+
+        const branches = [[-2, trunkH - 2, 0], [2, trunkH - 1, 1], [0, trunkH - 2, -2], [-1, trunkH, 2]];
+        for (const [bx, by, bz] of branches) {
+          put(tx + Math.sign(bx), ty + by - 1, tz + Math.sign(bz), logId, true);
+          put(tx + bx, ty + by, tz + bz, logId, true);
+          for (let dy = -1; dy <= 2; dy++) {
+            const rad = dy === 2 ? 1 : 2;
+            for (let dx = -rad; dx <= rad; dx++) {
+              for (let dz = -rad; dz <= rad; dz++) {
+                if (Math.abs(dx) + Math.abs(dz) + Math.abs(dy) <= 4) {
+                  put(tx + bx + dx, ty + by + dy, tz + bz + dz, leafId, false);
+                }
+              }
+            }
+          }
+        }
+        return;
       }
 
       if (type === 'spruce') {
-        // Conical pine foliage
-        for (let dy = 2; dy <= trunkH + 1; dy++) {
-          const rad = dy === trunkH + 1 ? 0 : dy >= trunkH - 1 ? 1 : 2;
+        // Realistic Tiered Conifer Spruce
+        const trunkH = 7 + ((hash2D(gx, gz, this.seed ^ 310) * 4) | 0);
+        for (let y = 0; y < trunkH; y++) put(tx, ty + y, tz, logId, true);
+        for (let dy = 2; dy <= trunkH + 2; dy++) {
+          const fromTop = (trunkH + 2) - dy;
+          const rad = fromTop === 0 ? 0 : fromTop <= 2 ? 1 : (dy % 2 === 0 ? 2 : 1);
           for (let dx = -rad; dx <= rad; dx++) {
             for (let dz = -rad; dz <= rad; dz++) {
               if (rad === 2 && Math.abs(dx) === 2 && Math.abs(dz) === 2) continue;
@@ -393,18 +449,99 @@
             }
           }
         }
-      } else {
-        // Classic rounded oak / birch canopy
-        for (let dy = trunkH - 2; dy <= trunkH + 1; dy++) {
-          const rad = dy >= trunkH ? 1 : 2;
-          for (let dx = -rad; dx <= rad; dx++) {
-            for (let dz = -rad; dz <= rad; dz++) {
-              if (rad === 2 && Math.abs(dx) === 2 && Math.abs(dz) === 2 && hash3D(tx + dx, ty + dy, tz + dz, 99) < 0.65) continue;
-              if (dx === 0 && dz === 0 && dy < trunkH) continue;
-              put(tx + dx, ty + dy, tz + dz, leafId, false);
+        return;
+      }
+
+      // Standard Oak or Tall Slender Birch
+      const trunkH = (type === 'birch' ? 5 : 4) + ((hash2D(gx, gz, this.seed ^ 310) * 3) | 0);
+      for (let y = 0; y < trunkH; y++) put(tx, ty + y, tz, logId, true);
+      for (let dy = trunkH - 2; dy <= trunkH + 1; dy++) {
+        const rad = dy >= trunkH ? 1 : 2;
+        for (let dx = -rad; dx <= rad; dx++) {
+          for (let dz = -rad; dz <= rad; dz++) {
+            if (rad === 2 && Math.abs(dx) === 2 && Math.abs(dz) === 2 && hash3D(tx + dx, ty + dy, tz + dz, 99) < 0.65) continue;
+            if (dx === 0 && dz === 0 && dy < trunkH) continue;
+            put(tx + dx, ty + dy, tz + dz, leafId, false);
+          }
+        }
+      }
+    }
+
+    _stampLandmarkIntoChunk(chunk, wx0, wz0, cx, cy, cz, biome, rx, rz) {
+      const put = (wx, wy, wz, id) => {
+        const lx = wx - wx0;
+        const lz = wz - wz0;
+        if (lx < 0 || lx >= CHUNK_SIZE || lz < 0 || lz >= CHUNK_SIZE || wy < 1 || wy >= CHUNK_HEIGHT - 1) return;
+        chunk.setBlock(lx, wy, lz, id);
+      };
+
+      if (biome === BIOME.DESERT) {
+        // Stepped Sandstone & Terracotta Desert Pyramid with Hidden Relic Chamber!
+        const R = 6;
+        for (let dx = -R; dx <= R; dx++) {
+          for (let dz = -R; dz <= R; dz++) {
+            for (let fy = cy - 3; fy <= cy; fy++) put(cx + dx, fy, cz + dz, BLOCK.SANDSTONE);
+            const layerTop = R - Math.max(Math.abs(dx), Math.abs(dz));
+            for (let dy = 1; dy <= layerTop; dy++) {
+              const inChamber = Math.abs(dx) <= 2 && Math.abs(dz) <= 2 && dy <= 3;
+              const inDoor = dx === -R + dy - 1 && dz === 0 && dy <= 2;
+              if (inChamber || inDoor) {
+                put(cx + dx, cy + dy, cz + dz, BLOCK.AIR);
+              } else {
+                const trim = (dy === 2 || dy === 4) && (Math.abs(dx) === R - dy || Math.abs(dz) === R - dy);
+                put(cx + dx, cy + dy, cz + dz, trim ? BLOCK.TERRACOTTA_TILE : BLOCK.SANDSTONE);
+              }
             }
           }
         }
+        // Central glowing treasure pedestal inside pyramid!
+        put(cx, cy + 1, cz, BLOCK.GOLD_ORE);
+        put(cx, cy + 2, cz, BLOCK.TORCH);
+      } else if (biome === BIOME.MOUNTAINS || biome === BIOME.PLAINS) {
+        // Ruined Medieval Mossy Stone Watchtower!
+        const R = 3;
+        const towerH = 9 + ((hash2D(rx, rz, this.seed ^ 910) * 4) | 0);
+        for (let dx = -R; dx <= R; dx++) {
+          for (let dz = -R; dz <= R; dz++) {
+            if (Math.abs(dx) === R && Math.abs(dz) === R) continue; // Octagonal corners!
+            for (let fy = cy - 4; fy <= cy; fy++) put(cx + dx, fy, cz + dz, BLOCK.COBBLESTONE);
+
+            const onWall = Math.abs(dx) === R || Math.abs(dz) === R || (Math.abs(dx) === R - 1 && Math.abs(dz) === R - 1);
+            for (let dy = 1; dy <= towerH; dy++) {
+              if (onWall) {
+                // Weathered ruined battlements at top
+                if (dy === towerH && ((dx + dz) & 1) === 0) { put(cx + dx, cy + dy, cz + dz, BLOCK.AIR); continue; }
+                if (dy >= towerH - 1 && hash3D(cx + dx, dy, cz + dz, this.seed ^ 911) < 0.25) continue;
+                const isDoor = dx === -R && dz === 0 && dy <= 2;
+                const isSlit = (dx === 0 || dz === 0) && (dy === 4 || dy === 7);
+                if (isDoor || isSlit) {
+                  put(cx + dx, cy + dy, cz + dz, BLOCK.AIR);
+                } else {
+                  const mossy = hash3D(cx + dx, dy, cz + dz, this.seed ^ 912) < 0.42;
+                  put(cx + dx, cy + dy, cz + dz, mossy ? BLOCK.MOSSY_COBBLE : BLOCK.COBBLESTONE);
+                }
+              } else if (dy === 5) {
+                put(cx + dx, cy + dy, cz + dz, BLOCK.OAK_PLANKS);
+              } else {
+                put(cx + dx, cy + dy, cz + dz, BLOCK.AIR);
+              }
+            }
+          }
+        }
+        put(cx + 1, cy + 1, cz + 1, BLOCK.CRAFTING_TABLE);
+        put(cx, cy + 6, cz, BLOCK.TORCH);
+      } else {
+        // Overgrown Ancient Forest / Taiga Stone Shrine
+        for (let dx = -2; dx <= 2; dx++) {
+          for (let dz = -2; dz <= 2; dz++) {
+            put(cx + dx, cy, cz + dz, ((dx + dz) & 1) ? BLOCK.MOSSY_COBBLE : BLOCK.COBBLESTONE);
+            if (Math.abs(dx) === 2 && Math.abs(dz) === 2) {
+              for (let dy = 1; dy <= 3; dy++) put(cx + dx, cy + dy, cz + dz, BLOCK.MOSSY_COBBLE);
+            }
+          }
+        }
+        put(cx, cy + 1, cz, BLOCK.DARK_MARBLE);
+        put(cx, cy + 2, cz, BLOCK.GLOWSTONE);
       }
     }
 
@@ -420,20 +557,25 @@
       const hd = 3;
       const wallH = 4;
 
+      // Cobblestone garden path leading from spawn toward cottage doorway!
+      for (let px = 2; px <= cx - hw - 1; px++) {
+        const ph = this.getColumnInfo(px, cz).height;
+        put(px, ph, cz, (px & 1) ? BLOCK.COBBLESTONE : BLOCK.GRAVEL);
+      }
+
       // Foundation + Oak Planks floor
       for (let dx = -hw; dx <= hw; dx++) {
         for (let dz = -hd; dz <= hd; dz++) {
           for (let fy = cy - 3; fy <= cy; fy++) {
             put(cx + dx, fy, cz + dz, fy === cy ? BLOCK.OAK_PLANKS : BLOCK.COBBLESTONE);
           }
-          // Clear interior
           for (let iy = 1; iy <= wallH + 2; iy++) {
             put(cx + dx, cy + iy, cz + dz, BLOCK.AIR);
           }
         }
       }
 
-      // Walls with oak log corners & glass windows
+      // Walls with oak log corners, glass windows & brick chimney
       for (let iy = 1; iy <= wallH; iy++) {
         for (let dx = -hw; dx <= hw; dx++) {
           for (let dz = -hd; dz <= hd; dz++) {
@@ -442,9 +584,7 @@
             if (!onX && !onZ) continue;
             const isCorner = onX && onZ;
             let b = isCorner ? BLOCK.OAK_LOG : BLOCK.OAK_PLANKS;
-            // Doorway facing spawn (-X side)
             if (dx === -hw && dz === 0 && iy <= 2) b = BLOCK.AIR;
-            // Windows
             else if (iy === 2 && ((onZ && Math.abs(dx) <= 1) || (dx === hw && Math.abs(dz) <= 1))) {
               b = BLOCK.GLASS;
             }
@@ -453,12 +593,15 @@
         }
       }
 
-      // Pitched brick roof
+      // Pitched brick roof + tall brick chimney on back wall
       for (let r = 0; r <= hw + 1; r++) {
         for (let dz = -hd - 1; dz <= hd + 1; dz++) {
           put(cx - hw - 1 + r, cy + wallH + r, cz + dz, BLOCK.BRICKS);
           put(cx + hw + 1 - r, cy + wallH + r, cz + dz, BLOCK.BRICKS);
         }
+      }
+      for (let chy = 1; chy <= wallH + 5; chy++) {
+        put(cx + hw, cy + chy, cz - 1, BLOCK.BRICKS);
       }
 
       // Cozy interior furnishings: Crafting Table, Furnace, Bookshelf, Torches!
