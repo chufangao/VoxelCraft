@@ -42,6 +42,7 @@
         camcorderHud: $('camcorder-hud'),
         recTimer: $('rec-timer'),
         flashlightStatus: $('flashlight-status'),
+        camcorderAnomaly: $('camcorder-anomaly'),
         toast: $('toast'),
         realmBadge: $('realm-badge'),
         hud: $('hud'),
@@ -360,9 +361,9 @@
       if (isLiminal && horror) {
         const vigOp = Math.min(1, 0.72 + horror.threat * 0.28);
         this.el.horrorVignette.style.opacity = vigOp.toFixed(2);
-        const redEdge = Math.round(horror.threat * 90);
+        const redEdge = Math.min(155, Math.round(horror.threat * 90 + (horror.redAlert || 0) * 85));
         this.el.horrorVignette.style.background =
-          `radial-gradient(circle at center, rgba(0,0,0,0) ${Math.max(24, 42 - horror.threat * 14)}%, rgba(${redEdge},0,0,0.78) 86%, rgba(0,0,0,0.96) 100%)`;
+          `radial-gradient(circle at center, rgba(0,0,0,0) ${Math.max(22, 42 - horror.threat * 14)}%, rgba(${redEdge},0,0,0.80) 86%, rgba(0,0,0,0.96) 100%)`;
 
         const showGlitch = horror.glitch > 0.04;
         this.el.glitch.classList.toggle('hidden', !showGlitch);
@@ -378,8 +379,14 @@
         const ss = String(sec % 60).padStart(2, '0');
         this.el.recTimer.textContent = `${hh}:${mm}:${ss}`;
         this.el.flashlightStatus.textContent = `🔦 [L] Flashlight: ${horror.flashlightOn ? 'ON' : 'OFF'}`;
+        if (this.el.camcorderAnomaly) {
+          const warn = horror.warningText || '';
+          this.el.camcorderAnomaly.classList.toggle('hidden', !warn);
+          if (warn) this.el.camcorderAnomaly.textContent = warn;
+        }
       } else if (this.el.glitch) {
         this.el.glitch.classList.add('hidden');
+        if (this.el.camcorderAnomaly) this.el.camcorderAnomaly.classList.add('hidden');
       }
     }
 

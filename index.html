@@ -25,6 +25,7 @@
   <div id="camcorder-hud" class="hidden">
     <div class="rec-line"><span class="rec-dot"></span>REC <span id="rec-timer">00:00:00</span></div>
     <div id="flashlight-status">🔦 [L] Flashlight: ON</div>
+    <div id="camcorder-anomaly" class="anomaly-line hidden">⚠ SIGNAL ANOMALY</div>
   </div>
 
   <!-- Toast / Status Banner -->
@@ -117,8 +118,8 @@
 
       <div class="settings-section">
         <div class="setting-row">
-          <label for="opt-render-dist">Render Distance: <span id="val-render-dist">6</span> chunks</label>
-          <input id="opt-render-dist" type="range" min="3" max="10" step="1" value="6" />
+          <label for="opt-render-dist">Render Distance: <span id="val-render-dist">10</span> chunks</label>
+          <input id="opt-render-dist" type="range" min="4" max="16" step="1" value="10" />
         </div>
         <div class="setting-row">
           <label for="opt-fov">Field of View: <span id="val-fov">75</span>°</label>

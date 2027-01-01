@@ -334,6 +334,102 @@
       }
     }
 
+    // Eerie distant rotary telephone / payphone ringing in an empty corridor
+    playEeriePhoneRing(pan = 0) {
+      if (!this.ctx || this.volume <= 0.001) return;
+      for (let ring = 0; ring < 2; ring++) {
+        setTimeout(() => {
+          if (!this.ctx || this.volume <= 0.001) return;
+          const now = this.ctx.currentTime;
+          for (let bell = 0; bell < 9; bell++) {
+            const t = now + bell * 0.052;
+            const osc = this.ctx.createOscillator();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(bell % 2 === 0 ? 1180 : 1460, t);
+            const bp = this.ctx.createBiquadFilter();
+            bp.type = 'bandpass';
+            bp.frequency.value = 1320;
+            bp.Q.value = 3.2;
+            const g = this.ctx.createGain();
+            g.gain.setValueAtTime(0.001, t);
+            g.gain.linearRampToValueAtTime(0.048, t + 0.008);
+            g.gain.exponentialRampToValueAtTime(0.0008, t + 0.048);
+            osc.connect(bp);
+            bp.connect(g);
+            this._connectPanned(g, pan);
+            osc.start(t);
+            osc.stop(t + 0.05);
+          }
+        }, ring * 920);
+      }
+    }
+
+    // Reverberant metallic pipe clank & scrape down industrial corridors
+    playPipeClank(pan = 0) {
+      if (!this.ctx || this.volume <= 0.001) return;
+      const now = this.ctx.currentTime;
+      for (const freq of [312, 468, 742, 1115]) {
+        const osc = this.ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now);
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.96, now + 0.85);
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.055, now + 0.006);
+        g.gain.exponentialRampToValueAtTime(0.0005, now + 0.88);
+        osc.connect(g);
+        this._connectPanned(g, pan);
+        osc.start(now);
+        osc.stop(now + 0.9);
+      }
+      this._playNoise(0.14, 1800, 'bandpass', 0.14, 2.5);
+    }
+
+    // Chilling close raspy breath right behind one ear
+    playCloseBreathing(pan = 0.75) {
+      if (!this.ctx || !this.noiseBuffer || this.volume <= 0.001) return;
+      const now = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(680, now);
+      bp.frequency.linearRampToValueAtTime(920, now + 0.55);
+      bp.frequency.linearRampToValueAtTime(540, now + 1.25);
+      bp.Q.value = 3.8;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0006, now);
+      g.gain.linearRampToValueAtTime(0.095, now + 0.45);
+      g.gain.exponentialRampToValueAtTime(0.0006, now + 1.3);
+      src.connect(bp);
+      bp.connect(g);
+      this._connectPanned(g, pan);
+      src.start(now, 0.05, 1.35);
+    }
+
+    // Muffled emergency lockdown klaxon pulse during crimson backup-power surges
+    playRedAlertPulse() {
+      if (!this.ctx || this.volume <= 0.001) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(195, now);
+      osc.frequency.linearRampToValueAtTime(245, now + 0.45);
+      osc.frequency.linearRampToValueAtTime(175, now + 0.95);
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 520;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0008, now);
+      g.gain.linearRampToValueAtTime(0.065, now + 0.18);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + 1.0);
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(this.masterGain);
+      osc.start(now);
+      osc.stop(now + 1.05);
+    }
+
     // Cinematic horror movie ambient drone, fluorescent buzz, dissonant swells & heartbeat
     updateLiminalAmbient(dt, mode, threat = 0) {
       if (!this.musicEnabled || !this.ctx || this.volume <= 0.01) return;

@@ -124,6 +124,15 @@ html, body {
   50%, 100% { opacity: 0.15; }
 }
 
+.anomaly-line {
+  margin-top: 3px;
+  color: #ff4d4d;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  text-shadow: 0 0 6px rgba(255, 36, 36, 0.75), 1px 1px 0 #000;
+  animation: recBlink 0.65s steps(2, start) infinite;
+}
+
 #crosshair {
   position: fixed;
   top: 50%;

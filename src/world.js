@@ -27,6 +27,8 @@
       this.key = `${cx},${cz}`;
       this.blocks = new Uint8Array(CHUNK_SIZE * CHUNK_HEIGHT * CHUNK_SIZE);
       this.light = new Uint8Array(CHUNK_SIZE * CHUNK_HEIGHT * CHUNK_SIZE);
+      this.minY = CHUNK_HEIGHT;
+      this.maxY = 0;
       this.dirtyMesh = true;
       this.dirtyLight = true;
       this.opaqueMesh = null;
@@ -45,6 +47,10 @@
     setBlock(x, y, z, id) {
       if (y < 0 || y >= CHUNK_HEIGHT) return;
       this.blocks[(y << 8) | (z << 4) | x] = id;
+      if (id !== BLOCK.AIR) {
+        if (y < this.minY) this.minY = y;
+        if (y > this.maxY) this.maxY = y;
+      }
     }
 
     getSkyLight(x, y, z) {
@@ -614,7 +620,7 @@
       put(cx - hw - 1, cy + 2, cz + 1, BLOCK.TORCH);
     }
 
-    computeChunkLight(chunk) {
+    computeChunkLight(chunk, notifyNeighbors = true) {
       const blocks = chunk.blocks;
       const light = chunk.light;
       light.fill(0);
@@ -624,10 +630,11 @@
       let skyHead = 0, skyTail = 0;
       let blkHead = 0, blkTail = 0;
 
-      // 1. Seed direct skylight from top of every column + emissive blocklight
+      // 1. Seed direct skylight from top of every column (outdoor / open-abyss realms only) + emissive blocklight
+      const hasOpenSky = !this.realm || this.realm.clouds !== false || this.realmId === 'brutalist_monolith';
       for (let lz = 0; lz < CHUNK_SIZE; lz++) {
         for (let lx = 0; lx < CHUNK_SIZE; lx++) {
-          let sky = 15;
+          let sky = hasOpenSky ? 15 : 0;
           for (let y = CHUNK_HEIGHT - 1; y >= 0; y--) {
             const idx = (y << 8) | (lz << 4) | lx;
             const b = blocks[idx];
@@ -650,6 +657,52 @@
           }
         }
       }
+
+      // 1b. Seed incoming cross-chunk skylight & blocklight from 4 adjacent loaded chunks
+      const west = this.getChunk(chunk.cx - 1, chunk.cz);
+      const east = this.getChunk(chunk.cx + 1, chunk.cz);
+      const north = this.getChunk(chunk.cx, chunk.cz - 1);
+      const south = this.getChunk(chunk.cx, chunk.cz + 1);
+
+      const seedFromBorder = (nbChunk, nbFixedX, nbFixedZ, myFixedX, myFixedZ) => {
+        if (!nbChunk) return;
+        const nbLight = nbChunk.light;
+        const alongZ = nbFixedX >= 0;
+        for (let y = 0; y < CHUNK_HEIGHT; y++) {
+          const yOff = y << 8;
+          for (let t = 0; t < CHUNK_SIZE; t++) {
+            const nIdx = alongZ ? (yOff | (t << 4) | nbFixedX) : (yOff | (nbFixedZ << 4) | t);
+            const nv = nbLight[nIdx];
+            if (nv === 0) continue;
+            const mIdx = alongZ ? (yOff | (t << 4) | myFixedX) : (yOff | (myFixedZ << 4) | t);
+            const mDef = BLOCK_DEFS[blocks[mIdx]];
+            if (mDef.lightAtten >= 15) continue;
+
+            const nSky = nv >> 4;
+            const nBlk = nv & 15;
+            const atten = Math.max(1, mDef.lightAtten);
+            if (nSky > atten) {
+              const nextSky = nSky - atten;
+              if (nextSky > (light[mIdx] >> 4)) {
+                light[mIdx] = (nextSky << 4) | (light[mIdx] & 15);
+                skyQ[skyTail++] = mIdx;
+              }
+            }
+            if (nBlk > 1) {
+              const nextBlk = nBlk - 1;
+              if (nextBlk > (light[mIdx] & 15)) {
+                light[mIdx] = (light[mIdx] & 0xF0) | nextBlk;
+                blkQ[blkTail++] = mIdx;
+              }
+            }
+          }
+        }
+      };
+
+      seedFromBorder(west, 15, -1, 0, -1);
+      seedFromBorder(east, 0, -1, 15, -1);
+      seedFromBorder(north, -1, 15, -1, 0);
+      seedFromBorder(south, -1, 0, -1, 15);
 
       // 2. Flood-fill skylight inside chunk (6-neighborhood)
       while (skyHead < skyTail) {
@@ -679,7 +732,7 @@
         if (y < CHUNK_HEIGHT - 1) trySpread(lx, y + 1, lz);
       }
 
-      // 3. Flood-fill blocklight (torches, glowstone)
+      // 3. Flood-fill blocklight (torches, glowstone, fluorescents, signage, monitors)
       while (blkHead < blkTail) {
         const idx = blkQ[blkHead++];
         const cur = light[idx] & 15;
@@ -709,6 +762,42 @@
 
       chunk.dirtyLight = false;
       chunk.dirtyMesh = true;
+
+      // 4. Push brighter border light into loaded cardinal neighbors & refresh seam vertex light
+      if (notifyNeighbors) {
+        const checkOutflow = (nbChunk, myFixedX, myFixedZ, nbFixedX, nbFixedZ) => {
+          if (!nbChunk) return;
+          nbChunk.dirtyMesh = true;
+          if (nbChunk.dirtyLight) return;
+          const nbBlocks = nbChunk.blocks;
+          const nbLight = nbChunk.light;
+          const alongZ = myFixedX >= 0;
+          for (let y = 0; y < CHUNK_HEIGHT; y++) {
+            const yOff = y << 8;
+            for (let t = 0; t < CHUNK_SIZE; t++) {
+              const mIdx = alongZ ? (yOff | (t << 4) | myFixedX) : (yOff | (myFixedZ << 4) | t);
+              const mv = light[mIdx];
+              if (mv <= 0x11 && (mv >> 4) <= 1 && (mv & 15) <= 1) continue;
+              const nIdx = alongZ ? (yOff | (t << 4) | nbFixedX) : (yOff | (nbFixedZ << 4) | t);
+              const nDef = BLOCK_DEFS[nbBlocks[nIdx]];
+              if (nDef.lightAtten >= 15) continue;
+              const atten = Math.max(1, nDef.lightAtten);
+              const mSky = mv >> 4;
+              const mBlk = mv & 15;
+              const nv = nbLight[nIdx];
+              if ((mSky - atten > (nv >> 4)) || (mBlk - 1 > (nv & 15))) {
+                nbChunk.dirtyLight = true;
+                return;
+              }
+            }
+          }
+        };
+
+        checkOutflow(west, 0, -1, 15, -1);
+        checkOutflow(east, 15, -1, 0, -1);
+        checkOutflow(north, -1, 0, -1, 15);
+        checkOutflow(south, -1, 15, -1, 0);
+      }
     }
 
     getBlock(wx, wy, wz) {
@@ -723,12 +812,12 @@
     }
 
     getLight(wx, wy, wz) {
-      if (wy >= CHUNK_HEIGHT) return [15, 0];
+      if (wy >= CHUNK_HEIGHT) return [this.realm && this.realm.clouds === false ? 0 : 15, 0];
       if (wy < 0) return [0, 0];
       const cx = Math.floor(wx / CHUNK_SIZE);
       const cz = Math.floor(wz / CHUNK_SIZE);
       const chunk = this.chunks.get(`${cx},${cz}`);
-      if (!chunk) return [15, 0];
+      if (!chunk) return [this.realm && this.realm.clouds === false ? 0 : 15, 0];
       const lx = ((wx % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
       const lz = ((wz % CHUNK_SIZE) + CHUNK_SIZE) % CHUNK_SIZE;
       const v = chunk.light[((wy | 0) << 8) | (lz << 4) | lx];
@@ -752,8 +841,6 @@
       if (chunk.getBlock(lx, iy, lz) === id) return false;
 
       chunk.setBlock(lx, iy, lz, id);
-      chunk.dirtyLight = true;
-      chunk.dirtyMesh = true;
 
       if (recordEdit) {
         const eKey = `${ix},${iy},${iz}`;
@@ -763,7 +850,6 @@
           list = [];
           this.chunkEdits.set(key, list);
         }
-        // Update or push edit entry
         let found = false;
         for (let i = 0; i < list.length; i++) {
           if (list[i][0] === lx && list[i][1] === iy && list[i][2] === lz) {
@@ -775,11 +861,25 @@
         if (!found) list.push([lx, iy, lz, id]);
       }
 
-      // Mark adjacent chunks dirty if edit touches border (or light radius for torches)
-      if (lx === 0) this._markDirty(cx - 1, cz);
-      if (lx === 15) this._markDirty(cx + 1, cz);
-      if (lz === 0) this._markDirty(cx, cz - 1);
-      if (lz === 15) this._markDirty(cx, cz + 1);
+      // Cleanly recompute lighting across the 3x3 chunk neighborhood so removed/added lights never echo across borders
+      const localRing = [];
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const nb = this.getChunk(cx + dx, cz + dz);
+          if (nb) {
+            nb.light.fill(0);
+            nb.dirtyMesh = true;
+            localRing.push(nb);
+          }
+        }
+      }
+      for (let i = 0; i < localRing.length; i++) {
+        this.computeChunkLight(localRing[i], false);
+      }
+      for (let i = 0; i < localRing.length; i++) {
+        this.computeChunkLight(localRing[i], true);
+      }
+
       return true;
     }
 
@@ -788,7 +888,7 @@
       if (nb) nb.dirtyMesh = true;
     }
 
-    // Exact 3D DDA voxel raycast (Amanatides & Woo)
+    // Exact 3D DDA voxel raycast with sub-voxel AABB precision for fine detail props
     raycast(ox, oy, oz, dx, dy, dz, maxDist = 5.5) {
       let x = Math.floor(ox);
       let y = Math.floor(oy);
@@ -809,10 +909,47 @@
       let nx = 0, ny = 0, nz = 0;
       let dist = 0;
 
-      for (let i = 0; i < 64 && dist <= maxDist; i++) {
+      for (let i = 0; i < 72 && dist <= maxDist; i++) {
         const b = this.getBlock(x, y, z);
         if (b !== BLOCK.AIR && b !== BLOCK.WATER) {
-          return { x, y, z, nx, ny, nz, blockId: b, dist };
+          const def = BLOCK_DEFS[b];
+          if (def && def.bounds) {
+            const bd = def.bounds;
+            let tMin = 0;
+            let tMax = maxDist;
+            let hnx = nx, hny = ny, hnz = nz;
+            const axes = [
+              [ox, dx, x + bd[0], x + bd[3], -1, 0, 0, 1, 0, 0],
+              [oy, dy, y + bd[1], y + bd[4], 0, -1, 0, 0, 1, 0],
+              [oz, dz, z + bd[2], z + bd[5], 0, 0, -1, 0, 0, 1],
+            ];
+            let hit = true;
+            for (let a = 0; a < 3; a++) {
+              const [ro, rd, bMin, bMax, n0x, n0y, n0z, n1x, n1y, n1z] = axes[a];
+              if (Math.abs(rd) < 1e-8) {
+                if (ro < bMin || ro > bMax) { hit = false; break; }
+              } else {
+                let t1 = (bMin - ro) / rd;
+                let t2 = (bMax - ro) / rd;
+                let enx = n0x, eny = n0y, enz = n0z;
+                if (t1 > t2) {
+                  const tmp = t1; t1 = t2; t2 = tmp;
+                  enx = n1x; eny = n1y; enz = n1z;
+                }
+                if (t1 > tMin) {
+                  tMin = t1;
+                  hnx = enx; hny = eny; hnz = enz;
+                }
+                if (t2 < tMax) tMax = t2;
+                if (tMin > tMax) { hit = false; break; }
+              }
+            }
+            if (hit && tMin <= maxDist) {
+              return { x, y, z, nx: hnx, ny: hny, nz: hnz, blockId: b, dist: tMin };
+            }
+          } else {
+            return { x, y, z, nx, ny, nz, blockId: b, dist };
+          }
         }
         if (tMaxX < tMaxY) {
           if (tMaxX < tMaxZ) {
@@ -835,8 +972,12 @@
       return null;
     }
 
-    // Stream chunks around player & unload distant ones
-    updateChunks(playerX, playerZ, renderDist, renderer, maxGenPerFrame = 3, maxMeshPerFrame = 4) {
+    // Stream chunks around player with adaptive frame-time budget for long view distances
+    updateChunks(playerX, playerZ, renderDist, renderer, maxGenPerFrame = 6, maxMeshPerFrame = 8) {
+      const tStart = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const budgetMs = 7.5;
+      const nowFn = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
       const pcx = Math.floor(playerX / CHUNK_SIZE);
       const pcz = Math.floor(playerZ / CHUNK_SIZE);
       const rSq = (renderDist + 0.5) * (renderDist + 0.5);
@@ -871,6 +1012,7 @@
       for (let i = 0; i < needed.length && generated < maxGenPerFrame; i++) {
         this.generateChunk(needed[i][1], needed[i][2]);
         generated++;
+        if (generated >= 2 && nowFn() - tStart > budgetMs * 0.55) break;
       }
 
       // Relight & rebuild dirty chunks (closest first)
@@ -893,6 +1035,7 @@
           renderer.uploadChunkMesh(ch, data);
           ch.dirtyMesh = false;
           meshed++;
+          if (meshed >= 2 && nowFn() - tStart > budgetMs) break;
         }
       }
     }

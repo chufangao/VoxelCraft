@@ -29,7 +29,8 @@
 
   void main() {
     vec3 pos = aPos;
-    if (uIsWater == 1) {
+    // Only ripple actual WATER fluid vertices — keep GLASS panes & windows completely rigid!
+    if (uIsWater == 1 && abs(aTile - ${TILE.WATER}.0) < 0.5) {
       pos.y += sin(pos.x * 1.4 + uTime * 2.2) * 0.032 + cos(pos.z * 1.4 + uTime * 1.9) * 0.032;
     }
     gl_Position = uVP * vec4(pos, 1.0);
@@ -62,6 +63,7 @@
   uniform float uAmbientMin;
   uniform float uFlashlight;
   uniform float uGridPower;
+  uniform float uRedAlert;
   uniform float uHorrorGrade;
   uniform vec3 uGradeTint;
   uniform vec3 uFogColor;
@@ -79,59 +81,93 @@
     return fract(p.x * p.y);
   }
 
+  // Smooth C1 value noise — prevents razor-sharp grid seams & integer-plane floating-point wall shimmer!
+  float smoothNoise21(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    float a = hash21(i);
+    float b = hash21(i + vec2(1.0, 0.0));
+    float c = hash21(i + vec2(0.0, 1.0));
+    float d = hash21(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+  }
+
   void main() {
+    float tileId = floor(vTile + 0.5);
+    bool isWaterTile = (uIsWater == 1) && (abs(tileId - ${TILE.WATER}.0) < 0.5);
     vec2 uv = vUV;
-    if (uIsWater == 1) {
-      uv.x += uTime * 0.08;
-      uv.y += uTime * 0.04;
+    if (isWaterTile) {
+      uv.x += uTime * 0.065;
+      uv.y += uTime * 0.032;
     }
-    vec4 tex = texture(uTex, vec3(uv, floor(vTile + 0.5)));
+    vec4 tex = texture(uTex, vec3(uv, tileId));
     if (tex.a < 0.08) discard;
 
-    // Spatial flickering fluorescent sector effect in horror/liminal spaces
+    // Smooth spatial flickering fluorescent zones in horror/liminal spaces (no sharp wall cuts!)
     float sectorFlicker = 1.0;
     if (uHorrorGrade > 0.1 && vBlock > 0.05) {
-      vec2 cell = floor(vWorldPos.xz / 8.0);
-      float ch = hash21(cell);
-      if (ch > 0.72) {
-        float pulse = sin(uTime * (14.0 + ch * 26.0) + ch * 60.0) * sin(uTime * 3.7 + ch * 19.0);
-        sectorFlicker = pulse < -0.52 ? 0.18 : (pulse < -0.25 ? 0.65 : 1.0);
+      float ch = smoothNoise21(vWorldPos.xz * 0.095 + vec2(0.37, 0.71));
+      if (ch > 0.66) {
+        float strength = smoothstep(0.66, 0.84, ch);
+        float pulse = sin(uTime * (13.0 + ch * 22.0) + ch * 45.0) * sin(uTime * 3.9 + ch * 17.0);
+        float dip = pulse < -0.50 ? 0.22 : (pulse < -0.22 ? 0.68 : 1.0);
+        sectorFlicker = mix(1.0, dip, strength);
       }
     }
 
-    // Combine skylight (scaled by time of day) and flickering overhead/torch blocklight
+    // Battery-backed emergency fixtures (EXIT signs, Emergency Red Beacons, CRT screens) stay eerie & lit even during blackouts!
+    bool isEmergencyFixture = (abs(tileId - ${TILE.EXIT_SIGN}.0) < 0.5) ||
+                              (abs(tileId - ${TILE.EMERGENCY_RED}.0) < 0.5) ||
+                              (abs(tileId - ${TILE.CRT_SCREEN}.0) < 0.5);
+    float effGrid = isEmergencyFixture ? max(uGridPower, 0.88) : uGridPower;
+
+    // Combine skylight (scaled by time of day) and smooth interpolated blocklight
     float skyI = vSky * mix(0.06, 1.0, uSunBright);
     vec3 skyCol = mix(vec3(0.32, 0.42, 0.68), vec3(1.0, 0.99, 0.95), uSunBright) * skyI;
-    vec3 blkCol = vec3(1.02, 0.94, 0.80) * pow(vBlock, 1.2) * uGridPower * sectorFlicker;
-    vec3 lighting = max(skyCol, blkCol);
-    lighting = max(lighting, vec3(uAmbientMin, uAmbientMin * 1.02, uAmbientMin * 1.05));
 
-    // Directional handheld flashlight cone (tight hotspot + outer spill + near-field glow)
+    vec3 baseWarm = mix(vec3(1.02, 0.95, 0.82), vec3(1.18, 0.18, 0.14), uRedAlert);
+    if (abs(tileId - ${TILE.EMERGENCY_RED}.0) < 0.5) {
+      baseWarm = vec3(1.25, 0.22, 0.18);
+    }
+    vec3 blkCol = baseWarm * pow(max(vBlock, 0.0), 1.35) * effGrid * sectorFlicker;
+    vec3 lighting = max(skyCol, blkCol);
+    lighting = max(lighting, vec3(uAmbientMin, uAmbientMin * 1.01, uAmbientMin * 1.04));
+
+    // Directional handheld flashlight cone with surface-normal relief & realistic lens corona ring
     if (uFlashlight > 0.01) {
       vec3 toFrag = vWorldPos - uCamPos;
       float d = max(0.05, length(toFrag));
-      float cone = dot(toFrag / d, uCamDir);
-      float innerSpot = smoothstep(0.90, 0.985, cone);
-      float outerSpot = smoothstep(0.72, 0.93, cone) * 0.42;
-      float nearSpill = exp(-d * 0.52) * 0.28;
-      float atten = 1.0 / (1.0 + 0.055 * d + 0.0095 * d * d);
-      float beam = (innerSpot * 1.55 + outerSpot + nearSpill) * atten * uFlashlight;
-      lighting += vec3(1.0, 0.95, 0.84) * beam;
+      vec3 rayDir = toFrag / d;
+      vec3 surfN = normalize(cross(dFdx(vWorldPos), dFdy(vWorldPos)));
+      float ndotl = mix(0.52, 1.12, abs(dot(surfN, rayDir)));
+
+      float cone = dot(rayDir, uCamDir);
+      float innerSpot = smoothstep(0.915, 0.988, cone);
+      float lensRing = smoothstep(0.835, 0.875, cone) * (1.0 - smoothstep(0.885, 0.925, cone)) * 0.22;
+      float outerSpot = smoothstep(0.73, 0.93, cone) * 0.40;
+      float nearSpill = exp(-d * 0.48) * 0.26;
+      float atten = 1.0 / (1.0 + 0.042 * d + 0.0055 * d * d);
+      float beam = (innerSpot * 1.62 + lensRing + outerSpot + nearSpill) * atten * ndotl * uFlashlight;
+      lighting += vec3(1.0, 0.95, 0.85) * beam;
     }
 
     vec3 col = tex.rgb * lighting * vShade;
 
     // Cinematic horror color grading (crushed shadows, eerie desaturation & subtle tint)
     if (uHorrorGrade > 0.01) {
-      col = pow(max(col, vec3(0.0)), vec3(1.0 + uHorrorGrade * 0.26));
+      col = pow(max(col, vec3(0.0)), vec3(1.0 + uHorrorGrade * 0.24));
       float luma = dot(col, vec3(0.299, 0.587, 0.114));
-      col = mix(col, vec3(luma), uHorrorGrade * 0.34);
+      col = mix(col, vec3(luma), uHorrorGrade * 0.32 * (1.0 - uRedAlert * 0.5));
       col *= mix(vec3(1.0), uGradeTint, uHorrorGrade * 0.85);
     }
 
-    // Thick claustrophobic fog
+    // Long-vista atmospheric horror fog (bright emissive fixtures faintly pierce distant corridor haze!)
     float fogFactor = clamp((vDist - uFogStart) / max(1.0, uFogEnd - uFogStart), 0.0, 1.0);
-    fogFactor = fogFactor * fogFactor;
+    fogFactor = fogFactor * fogFactor * (3.0 - 2.0 * fogFactor);
+    if (vBlock > 0.86 || isEmergencyFixture) {
+      fogFactor *= mix(1.0, 0.72, smoothstep(0.85, 0.99, vBlock) * effGrid);
+    }
     if (uUnderwater == 1) {
       fogFactor = clamp(1.0 - exp(-vDist * 0.085), 0.0, 0.92);
     }
@@ -139,7 +175,7 @@
 
     // Subtle analog film grain in horror lighting
     if (uHorrorGrade > 0.1) {
-      float grain = (hash21(gl_FragCoord.xy + fract(uTime * 17.3) * 100.0) - 0.5) * 0.048 * uHorrorGrade;
+      float grain = (hash21(gl_FragCoord.xy + fract(uTime * 17.3) * 100.0) - 0.5) * 0.044 * uHorrorGrade;
       col += vec3(grain);
     }
 
@@ -413,7 +449,7 @@
       };
       this.uTerrain = u(this.terrainProg, [
         'uVP', 'uCamPos', 'uCamDir', 'uTime', 'uIsWater', 'uTex',
-        'uSunBright', 'uAmbientMin', 'uFlashlight', 'uGridPower',
+        'uSunBright', 'uAmbientMin', 'uFlashlight', 'uGridPower', 'uRedAlert',
         'uHorrorGrade', 'uGradeTint', 'uFogColor', 'uFogStart', 'uFogEnd', 'uUnderwater',
       ]);
       this.uSky = u(this.skyProg, ['uInvVP', 'uSunDir', 'uZenithColor', 'uHorizonColor', 'uStarVis', 'uSunsetGlow']);
@@ -633,12 +669,12 @@
         renderDist, timeSec, timeOfDay, underwater,
         selectedTarget, breakProgress, mobs, particles, horrorBoxes,
         heldItemId, swingAnim, walkBob, showViewmodel,
-        flashlight = 0, gridPower = 1.0,
+        flashlight = 0, gridPower = 1.0, redAlert = 0.0,
       } = state;
 
       this.resize();
       const aspect = this.canvas.width / this.canvas.height;
-      mat4.perspective(this.proj, (fovDeg * Math.PI) / 180, aspect, 0.08, renderDist * CHUNK_SIZE + 96);
+      mat4.perspective(this.proj, (fovDeg * Math.PI) / 180, aspect, 0.08, renderDist * CHUNK_SIZE + 128);
 
       const cosP = Math.cos(pitch);
       const lookX = Math.sin(yaw) * cosP;
@@ -666,17 +702,25 @@
       const fogColor = underwater
         ? [0.08 * atm.sunBright + 0.03, 0.28 * atm.sunBright + 0.08, 0.52 * atm.sunBright + 0.14]
         : (customAtm ? customAtm.fogColor : atm.horizon);
-      const fogStart = customAtm ? customAtm.fogStart : Math.max(18, (renderDist - 2) * CHUNK_SIZE);
-      const fogEnd = customAtm ? Math.min(customAtm.fogEnd, renderDist * CHUNK_SIZE) : renderDist * CHUNK_SIZE;
+
+      // Scale atmospheric fog cleanly with view distance so long haunting corridors & megastructures stretch far ahead!
+      const distScale = Math.max(0.75, renderDist / 10);
+      const worldMaxFog = renderDist * CHUNK_SIZE * 0.96;
+      const fogStart = customAtm
+        ? Math.min(customAtm.fogStart * distScale, worldMaxFog * 0.45)
+        : Math.max(22, (renderDist - 2.5) * CHUNK_SIZE);
+      const fogEnd = customAtm
+        ? Math.min(Math.max(customAtm.fogEnd * distScale, 42), worldMaxFog)
+        : worldMaxFog;
       const ambientMin = customAtm && typeof customAtm.ambientMin === 'number'
         ? customAtm.ambientMin
         : 0.085;
 
-      // Darken fog slightly during sudden power outages
+      // Darken fog during power outages & tint slightly crimson during emergency red-alert surges
       const effFogColor = [
-        fogColor[0] * (0.35 + 0.65 * gridPower),
-        fogColor[1] * (0.35 + 0.65 * gridPower),
-        fogColor[2] * (0.35 + 0.65 * gridPower),
+        fogColor[0] * (0.35 + 0.65 * gridPower) + redAlert * 0.035,
+        fogColor[1] * (0.35 + 0.65 * gridPower) * (1.0 - redAlert * 0.35),
+        fogColor[2] * (0.35 + 0.65 * gridPower) * (1.0 - redAlert * 0.35),
       ];
 
       gl.clearColor(effFogColor[0], effFogColor[1], effFogColor[2], 1.0);
@@ -706,7 +750,7 @@
       }
       this.drawnChunks = visibleChunks.length;
 
-      // 3. Opaque + Cutout Terrain Pass
+      // 3. Opaque + Cutout + Sub-Voxel Detail Pass
       gl.enable(gl.DEPTH_TEST);
       gl.depthMask(true);
       gl.enable(gl.CULL_FACE);
@@ -726,6 +770,7 @@
       gl.uniform1f(this.uTerrain.uAmbientMin, ambientMin);
       gl.uniform1f(this.uTerrain.uFlashlight, flashlight);
       gl.uniform1f(this.uTerrain.uGridPower, gridPower);
+      gl.uniform1f(this.uTerrain.uRedAlert, redAlert);
       gl.uniform1f(this.uTerrain.uHorrorGrade, horrorGrade);
       gl.uniform3fv(this.uTerrain.uGradeTint, gradeTint);
       gl.uniform3fv(this.uTerrain.uFogColor, effFogColor);
@@ -762,6 +807,7 @@
           mat4.translate(this.model, this.model, b.x, b.y, b.z);
           if (b.yaw) mat4.rotateY(this.model, this.model, b.yaw);
           if (b.pitch) mat4.rotateX(this.model, this.model, b.pitch);
+          if (b.roll) mat4.rotateZ(this.model, this.model, b.roll);
           mat4.scale(this.model, this.model, b.sx, b.sy, b.sz);
           mat4.multiply(this.mvp, this.vp, this.model);
           gl.uniformMatrix4fv(this.uBox.uMVP, false, this.mvp);
@@ -785,19 +831,19 @@
         const cloudBright = lerp(0.18, 0.96, atm.sunBright);
         gl.uniform1f(this.uBox.uLight, 1.0);
         gl.uniform1f(this.uBox.uFlashlight, 0.0);
-        gl.uniform1f(this.uBox.uFogStart, 80);
-        gl.uniform1f(this.uBox.uFogEnd, 185);
-        const drift = (timeSec * 1.1) % 280;
-        const baseX = Math.floor(camX / 280) * 280;
-        const baseZ = Math.floor(camZ / 280) * 280;
+        gl.uniform1f(this.uBox.uFogStart, 95);
+        gl.uniform1f(this.uBox.uFogEnd, 240);
+        const drift = (timeSec * 1.1) % 320;
+        const baseX = Math.floor(camX / 320) * 320;
+        const baseZ = Math.floor(camZ / 320) * 320;
         for (let i = 0; i < this.clouds.length; i++) {
           const c = this.clouds[i];
           let cx = baseX + c.ox + drift;
-          if (cx - camX > 140) cx -= 280;
-          if (cx - camX < -140) cx += 280;
+          if (cx - camX > 160) cx -= 320;
+          if (cx - camX < -160) cx += 320;
           let cz = baseZ + c.oz;
-          if (cz - camZ > 140) cz -= 280;
-          if (cz - camZ < -140) cz += 280;
+          if (cz - camZ > 160) cz -= 320;
+          if (cz - camZ < -160) cz += 320;
           mat4.identity(this.model);
           mat4.translate(this.model, this.model, cx, 98, cz);
           mat4.scale(this.model, this.model, c.sx, 2.6, c.sz);
@@ -809,11 +855,12 @@
         }
       }
 
-      // 5. Translucent Water & Glass Pass
+      // 5. Translucent Water & Rigid Glass Pass (backface culled — water top has explicit underside quad in mesher!)
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);
-      gl.disable(gl.CULL_FACE);
+      gl.enable(gl.CULL_FACE);
+      gl.cullFace(gl.BACK);
 
       gl.useProgram(this.terrainProg);
       gl.uniform1i(this.uTerrain.uIsWater, 1);
@@ -824,14 +871,20 @@
         gl.drawArrays(gl.TRIANGLES, 0, m.count);
       }
 
-      // 6. Block Breaking Crack Overlay
+      // 6. Block Breaking Crack Overlay (hugs sub-voxel bounds cleanly)
       if (selectedTarget && breakProgress > 0.02) {
         const stage = clamp(Math.floor(breakProgress * 10), 0, 9);
         const tile = TILE.CRACK_0 + stage;
-        const { x, y, z } = selectedTarget;
+        const { x, y, z, blockId } = selectedTarget;
+        const tDef = BLOCK_DEFS[blockId];
+        const bd = tDef && tDef.bounds ? tDef.bounds : [0, 0, 0, 1, 1, 1];
         const e = 0.005;
         const crackFaces = { top: tile, bottom: tile, north: tile, south: tile, east: tile, west: tile };
-        const verts = this._buildCubeVerts(x - e, y - e, z - e, x + 1 + e, y + 1 + e, z + 1 + e, crackFaces, 1, 1);
+        const verts = this._buildCubeVerts(
+          x + bd[0] - e, y + bd[1] - e, z + bd[2] - e,
+          x + bd[3] + e, y + bd[4] + e, z + bd[5] + e,
+          crackFaces, 1, 1
+        );
         gl.uniform1i(this.uTerrain.uIsWater, 0);
         gl.bindVertexArray(this.dynVao);
         gl.bindBuffer(gl.ARRAY_BUFFER, this.dynVbo);
@@ -839,15 +892,18 @@
         gl.drawArrays(gl.TRIANGLES, 0, 36);
       }
 
-      // 7. Targeted Block Selection Wireframe Outline
+      // 7. Targeted Block Selection Wireframe Outline (hugs sub-voxel bounds cleanly)
       if (selectedTarget) {
+        const tDef = BLOCK_DEFS[selectedTarget.blockId];
+        const bd = tDef && tDef.bounds ? tDef.bounds : [0, 0, 0, 1, 1, 1];
         gl.depthMask(true);
         gl.useProgram(this.lineProg);
         mat4.identity(this.model);
-        mat4.translate(this.model, this.model, selectedTarget.x, selectedTarget.y, selectedTarget.z);
+        mat4.translate(this.model, this.model, selectedTarget.x + bd[0], selectedTarget.y + bd[1], selectedTarget.z + bd[2]);
+        mat4.scale(this.model, this.model, bd[3] - bd[0], bd[4] - bd[1], bd[5] - bd[2]);
         mat4.multiply(this.mvp, this.vp, this.model);
         gl.uniformMatrix4fv(this.uLine.uMVP, false, this.mvp);
-        gl.uniform4f(this.uLine.uColor, 0.05, 0.05, 0.05, 0.82);
+        gl.uniform4f(this.uLine.uColor, 0.05, 0.05, 0.05, 0.84);
         gl.bindVertexArray(this.lineVao);
         gl.drawArrays(gl.LINES, 0, 24);
       }
@@ -888,10 +944,15 @@
 
       if (heldItemId && isBlock(heldItemId)) {
         const def = BLOCK_DEFS[heldItemId];
+        const bd = def.bounds || [0, 0, 0, 1, 1, 1];
         mat4.scale(vmModel, vmModel, 0.44, 0.44, 0.44);
         mat4.multiply(vmMVP, vmProj, vmModel);
 
-        const verts = this._buildCubeVerts(-0.5, -0.5, -0.5, 0.5, 0.5, 0.5, def.faces, 1, def.light / 15);
+        const verts = this._buildCubeVerts(
+          bd[0] - 0.5, bd[1] - 0.5, bd[2] - 0.5,
+          bd[3] - 0.5, bd[4] - 0.5, bd[5] - 0.5,
+          def.faces, 1, def.light / 15
+        );
         gl.useProgram(this.terrainProg);
         gl.uniformMatrix4fv(this.uTerrain.uVP, false, vmMVP);
         gl.uniform3f(this.uTerrain.uCamPos, 0, 0, 0);
@@ -902,6 +963,7 @@
         gl.uniform1f(this.uTerrain.uAmbientMin, 0.22);
         gl.uniform1f(this.uTerrain.uFlashlight, 0.0);
         gl.uniform1f(this.uTerrain.uGridPower, 1.0);
+        gl.uniform1f(this.uTerrain.uRedAlert, 0.0);
         gl.uniform1f(this.uTerrain.uHorrorGrade, 0.0);
         gl.uniform1f(this.uTerrain.uFogStart, 50);
         gl.uniform1f(this.uTerrain.uFogEnd, 100);

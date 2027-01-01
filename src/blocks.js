@@ -66,6 +66,18 @@
     TERRACOTTA_TILE: 60,
     RUSTED_METAL: 61,
     MOSSY_COBBLE: 62,
+    PIPE_CONDUIT: 63,
+    HANGING_BULB: 64,
+    EMERGENCY_LIGHT: 65,
+    CRT_MONITOR: 66,
+    OFFICE_DESK: 67,
+    CHAIR: 68,
+    IRON_BARS: 69,
+    RAILING: 70,
+    LOCKER: 71,
+    BLOOD_STAIN_FLOOR: 72,
+    HOSPITAL_WALL: 73,
+    CAUTION_BARRICADE: 74,
   };
 
   // Non-block Item / Tool IDs (100+)
@@ -175,8 +187,21 @@
     DARK_MARBLE: 80,
     TERRACOTTA_TILE: 81,
     MOSSY_COBBLE: 82,
+    PIPE_METAL: 83,
+    BULB_GLOW: 84,
+    EMERGENCY_RED: 85,
+    CRT_SCREEN: 86,
+    CRT_CASING: 87,
+    DESK_WOOD: 88,
+    LOCKER_FRONT: 89,
+    LOCKER_SIDE: 90,
+    BLOOD_FLOOR: 91,
+    HOSPITAL_WALL: 92,
+    IRON_BAR_TEX: 93,
+    CAUTION_WOOD: 94,
+    RED_CARPET_STAIN: 95,
   };
-  const TOTAL_TILES = 83;
+  const TOTAL_TILES = 96;
 
   // Block definitions
   const BLOCK_DEFS = {};
@@ -188,7 +213,7 @@
           top: t.top,
           bottom: t.bottom !== undefined ? t.bottom : t.top,
           north: t.front !== undefined ? t.front : t.side,
-          south: t.side,
+          south: t.back !== undefined ? t.back : t.side,
           east: t.side,
           west: t.side,
         };
@@ -202,6 +227,9 @@
       fluid: !!cfg.fluid,
       cross: !!cfg.cross,
       torch: !!cfg.torch,
+      boxes: cfg.boxes || null,
+      bounds: cfg.bounds || null,
+      redGlow: !!cfg.redGlow,
       light: cfg.light || 0,
       lightAtten: cfg.lightAtten !== undefined ? cfg.lightAtten : (cfg.opaque === false ? 1 : 15),
       hardness: cfg.hardness !== undefined ? cfg.hardness : 1.0,
@@ -405,8 +433,15 @@
     name: 'Industrial Steel Grate', opaque: false, cutout: true, lightAtten: 1, hardness: 2.0, tool: 'pickaxe', sound: 'stone', tex: TILE.IRON_GRATE,
   });
   defBlock(BLOCK.EXIT_SIGN, {
-    name: 'Emergency EXIT Sign', light: 12, hardness: 0.5, tool: 'hand', sound: 'glass',
+    name: 'Emergency EXIT Sign', solid: false, opaque: false, light: 12, lightAtten: 0,
+    hardness: 0.5, tool: 'hand', sound: 'glass',
     tex: { top: TILE.RUSTED_METAL, bottom: TILE.RUSTED_METAL, side: TILE.EXIT_SIGN },
+    bounds: [0.10, 0.34, 0.34, 0.90, 1.0, 0.66],
+    boxes: [
+      [0.24, 0.78, 0.45, 0.31, 1.0, 0.55, TILE.RUSTED_METAL, 0],
+      [0.69, 0.78, 0.45, 0.76, 1.0, 0.55, TILE.RUSTED_METAL, 0],
+      [0.10, 0.34, 0.36, 0.90, 0.80, 0.64, { top: TILE.RUSTED_METAL, bottom: TILE.RUSTED_METAL, north: TILE.EXIT_SIGN, south: TILE.EXIT_SIGN, east: TILE.RUSTED_METAL, west: TILE.RUSTED_METAL }, 0.95],
+    ],
   });
   defBlock(BLOCK.VENDING_MACHINE, {
     name: 'Vending Machine', light: 13, hardness: 1.8, tool: 'pickaxe', sound: 'glass',
@@ -423,6 +458,103 @@
   });
   defBlock(BLOCK.MOSSY_COBBLE, {
     name: 'Mossy Cobblestone', hardness: 2.0, tool: 'pickaxe', sound: 'stone', tex: TILE.MOSSY_COBBLE,
+  });
+  defBlock(BLOCK.PIPE_CONDUIT, {
+    name: 'Industrial Pipe Conduit', solid: true, opaque: false, lightAtten: 0,
+    hardness: 1.8, tool: 'pickaxe', sound: 'stone', tex: TILE.PIPE_METAL,
+    bounds: [0.28, 0.28, 0.0, 0.72, 1.0, 1.0],
+  });
+  defBlock(BLOCK.HANGING_BULB, {
+    name: 'Flickering Hanging Bulb', solid: false, opaque: false, light: 13, lightAtten: 0,
+    hardness: 0.2, tool: 'hand', sound: 'glass', tex: TILE.BULB_GLOW,
+    bounds: [0.36, 0.24, 0.36, 0.64, 1.0, 0.64],
+    boxes: [
+      [0.40, 0.94, 0.40, 0.60, 1.0, 0.60, TILE.RUSTED_METAL, 0],
+      [0.48, 0.48, 0.48, 0.52, 0.94, 0.52, TILE.RUSTED_METAL, 0],
+      [0.43, 0.40, 0.43, 0.57, 0.49, 0.57, TILE.PIPE_METAL, 0],
+      [0.39, 0.24, 0.39, 0.61, 0.41, 0.61, TILE.BULB_GLOW, 1.0],
+    ],
+  });
+  defBlock(BLOCK.EMERGENCY_LIGHT, {
+    name: 'Crimson Emergency Beacon', solid: false, opaque: false, light: 11, redGlow: true, lightAtten: 0,
+    hardness: 0.4, tool: 'hand', sound: 'glass', tex: TILE.EMERGENCY_RED,
+    bounds: [0.28, 0.50, 0.28, 0.72, 1.0, 0.72],
+    boxes: [
+      [0.30, 0.85, 0.30, 0.70, 1.0, 0.70, TILE.RUSTED_METAL, 0],
+      [0.35, 0.54, 0.35, 0.65, 0.85, 0.65, TILE.EMERGENCY_RED, 1.0],
+      [0.31, 0.65, 0.31, 0.69, 0.71, 0.69, TILE.RUSTED_METAL, 0.2],
+    ],
+  });
+  defBlock(BLOCK.CRT_MONITOR, {
+    name: 'Surveillance CRT Monitor', solid: true, opaque: false, light: 10, lightAtten: 1,
+    hardness: 1.0, tool: 'pickaxe', sound: 'glass',
+    tex: { top: TILE.CRT_CASING, bottom: TILE.CRT_CASING, side: TILE.CRT_CASING, front: TILE.CRT_SCREEN, back: TILE.CRT_SCREEN },
+    bounds: [0.12, 0.0, 0.14, 0.88, 0.78, 0.86],
+    boxes: [
+      [0.26, 0.0, 0.26, 0.74, 0.07, 0.74, TILE.CRT_CASING, 0],
+      [0.40, 0.07, 0.40, 0.60, 0.16, 0.60, TILE.CRT_CASING, 0],
+      [0.13, 0.16, 0.18, 0.87, 0.76, 0.82, { top: TILE.CRT_CASING, bottom: TILE.CRT_CASING, north: TILE.CRT_SCREEN, south: TILE.CRT_SCREEN, east: TILE.CRT_CASING, west: TILE.CRT_CASING }, 0.82],
+    ],
+  });
+  defBlock(BLOCK.OFFICE_DESK, {
+    name: 'Office Desk', solid: true, opaque: false, lightAtten: 1,
+    hardness: 1.3, tool: 'axe', sound: 'wood', tex: TILE.DESK_WOOD,
+    bounds: [0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+    boxes: [
+      [0.0, 0.86, 0.0, 1.0, 1.0, 1.0, TILE.DESK_WOOD, 0],
+      [0.10, 0.66, 0.10, 0.90, 0.86, 0.90, TILE.CRT_CASING, 0],
+      [0.04, 0.0, 0.04, 0.15, 0.86, 0.15, TILE.PIPE_METAL, 0],
+      [0.85, 0.0, 0.04, 0.96, 0.86, 0.15, TILE.PIPE_METAL, 0],
+      [0.04, 0.0, 0.85, 0.15, 0.86, 0.96, TILE.PIPE_METAL, 0],
+      [0.85, 0.0, 0.85, 0.96, 0.86, 0.96, TILE.PIPE_METAL, 0],
+    ],
+  });
+  defBlock(BLOCK.CHAIR, {
+    name: 'Wooden Chair', solid: true, opaque: false, lightAtten: 0,
+    hardness: 0.9, tool: 'axe', sound: 'wood', tex: TILE.DESK_WOOD,
+    bounds: [0.18, 0.0, 0.18, 0.82, 0.96, 0.82],
+    boxes: [
+      [0.18, 0.43, 0.18, 0.82, 0.52, 0.82, { top: TILE.HOTEL_CARPET, bottom: TILE.DESK_WOOD, north: TILE.DESK_WOOD, south: TILE.DESK_WOOD, east: TILE.DESK_WOOD, west: TILE.DESK_WOOD }, 0],
+      [0.18, 0.52, 0.72, 0.82, 0.96, 0.82, TILE.DESK_WOOD, 0],
+      [0.20, 0.0, 0.20, 0.29, 0.43, 0.29, TILE.DESK_WOOD, 0],
+      [0.71, 0.0, 0.20, 0.80, 0.43, 0.29, TILE.DESK_WOOD, 0],
+      [0.20, 0.0, 0.71, 0.29, 0.43, 0.80, TILE.DESK_WOOD, 0],
+      [0.71, 0.0, 0.71, 0.80, 0.43, 0.80, TILE.DESK_WOOD, 0],
+    ],
+  });
+  defBlock(BLOCK.IRON_BARS, {
+    name: 'Rusted Containment Bars', solid: true, opaque: false, lightAtten: 0,
+    hardness: 2.4, tool: 'pickaxe', sound: 'stone', tex: TILE.IRON_BAR_TEX,
+    bounds: [0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+  });
+  defBlock(BLOCK.RAILING, {
+    name: 'Steel Safety Railing', solid: true, opaque: false, lightAtten: 0,
+    hardness: 1.6, tool: 'pickaxe', sound: 'stone', tex: TILE.PIPE_METAL,
+    bounds: [0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+  });
+  defBlock(BLOCK.LOCKER, {
+    name: 'Steel Utility Locker', hardness: 1.9, tool: 'pickaxe', sound: 'stone',
+    tex: { top: TILE.LOCKER_SIDE, bottom: TILE.LOCKER_SIDE, side: TILE.LOCKER_FRONT },
+  });
+  defBlock(BLOCK.BLOOD_STAIN_FLOOR, {
+    name: 'Stained Horror Floor', hardness: 1.2, tool: 'pickaxe', sound: 'stone',
+    tex: { top: TILE.BLOOD_FLOOR, bottom: TILE.CONCRETE, side: TILE.RED_CARPET_STAIN },
+  });
+  defBlock(BLOCK.HOSPITAL_WALL, {
+    name: 'Asylum Ward Tile Wall', hardness: 1.5, tool: 'pickaxe', sound: 'stone', tex: TILE.HOSPITAL_WALL,
+  });
+  defBlock(BLOCK.CAUTION_BARRICADE, {
+    name: 'Quarantine Barricade', solid: true, opaque: false, lightAtten: 0,
+    hardness: 1.0, tool: 'axe', sound: 'wood', tex: TILE.HAZARD_STRIPE,
+    bounds: [0.02, 0.0, 0.20, 0.98, 0.94, 0.80],
+    boxes: [
+      [0.02, 0.64, 0.40, 0.98, 0.92, 0.60, TILE.HAZARD_STRIPE, 0],
+      [0.08, 0.28, 0.43, 0.92, 0.40, 0.57, TILE.CAUTION_WOOD, 0],
+      [0.12, 0.0, 0.24, 0.22, 0.66, 0.36, TILE.CAUTION_WOOD, 0],
+      [0.12, 0.0, 0.64, 0.22, 0.66, 0.76, TILE.CAUTION_WOOD, 0],
+      [0.78, 0.0, 0.24, 0.88, 0.66, 0.36, TILE.CAUTION_WOOD, 0],
+      [0.78, 0.0, 0.64, 0.88, 0.66, 0.76, TILE.CAUTION_WOOD, 0],
+    ],
   });
 
   // Non-block item definitions
@@ -507,8 +639,10 @@
     BLOCK.BEDROCK, BLOCK.COAL_ORE, BLOCK.IRON_ORE, BLOCK.GOLD_ORE, BLOCK.DIAMOND_ORE, BLOCK.TALL_GRASS, BLOCK.POPPY, BLOCK.DANDELION, BLOCK.WATER,
     BLOCK.WALLPAPER, BLOCK.STAINED_WALLPAPER, BLOCK.DAMP_CARPET, BLOCK.CEILING_TILE, BLOCK.FLUORESCENT, BLOCK.POOL_TILE, BLOCK.CRACKED_POOL_TILE, BLOCK.SKYLIGHT, BLOCK.CONCRETE,
     BLOCK.HAZARD_STRIPE, BLOCK.ASPHALT, BLOCK.HOTEL_CARPET, BLOCK.HOTEL_WALL, BLOCK.MALL_TILE, BLOCK.SUBWAY_TILE, BLOCK.CHECKER_TILE, BLOCK.NEON_CYAN, BLOCK.NEON_PINK,
-    BLOCK.PLASTER_WHITE, BLOCK.VENT_DUCT, BLOCK.IRON_GRATE, BLOCK.EXIT_SIGN, BLOCK.VENDING_MACHINE, BLOCK.DARK_MARBLE, BLOCK.TERRACOTTA_TILE, BLOCK.RUSTED_METAL, ITEM.APPLE,
-    ITEM.PORKCHOP, ITEM.DIAMOND_PICKAXE, ITEM.DIAMOND_AXE, ITEM.DIAMOND_SHOVEL, ITEM.DIAMOND_SWORD,
+    BLOCK.PLASTER_WHITE, BLOCK.VENT_DUCT, BLOCK.IRON_GRATE, BLOCK.EXIT_SIGN, BLOCK.VENDING_MACHINE, BLOCK.DARK_MARBLE, BLOCK.TERRACOTTA_TILE, BLOCK.RUSTED_METAL,
+    BLOCK.PIPE_CONDUIT, BLOCK.HANGING_BULB, BLOCK.EMERGENCY_LIGHT, BLOCK.CRT_MONITOR, BLOCK.OFFICE_DESK, BLOCK.CHAIR,
+    BLOCK.IRON_BARS, BLOCK.RAILING, BLOCK.LOCKER, BLOCK.BLOOD_STAIN_FLOOR, BLOCK.HOSPITAL_WALL, BLOCK.CAUTION_BARRICADE,
+    ITEM.APPLE, ITEM.PORKCHOP, ITEM.DIAMOND_PICKAXE, ITEM.DIAMOND_AXE, ITEM.DIAMOND_SHOVEL, ITEM.DIAMOND_SWORD,
     ITEM.IRON_PICKAXE, ITEM.IRON_AXE, ITEM.IRON_SHOVEL, ITEM.IRON_SWORD,
   ];
 

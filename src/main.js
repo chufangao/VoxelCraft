@@ -16,7 +16,7 @@
       this.sound = new VC.SoundEngine();
 
       this.settings = {
-        renderDist: 6,
+        renderDist: 10,
         fov: 75,
         sensitivity: 1.0,
         volume: 0.6,
@@ -95,6 +95,12 @@
       for (let dz = -radius; dz <= radius; dz++) {
         for (let dx = -radius; dx <= radius; dx++) {
           this.world.generateChunk(pcx + dx, pcz + dz);
+        }
+      }
+      // Run cross-chunk relight pass so bootstrap seam chunks absorb neighbor light before meshing
+      for (let pass = 0; pass < 2; pass++) {
+        for (const ch of this.world.chunks.values()) {
+          if (ch.dirtyLight) this.world.computeChunkLight(ch);
         }
       }
       for (const ch of this.world.chunks.values()) {
@@ -766,7 +772,7 @@
           this.ui.updateHorrorFX(isLiminal, this.horror);
         }
 
-        this.world.updateChunks(this.player.x, this.player.z, this.settings.renderDist, this.renderer, 3, 4);
+        this.world.updateChunks(this.player.x, this.player.z, this.settings.renderDist, this.renderer, 6, 8);
 
         camX = this.player.x;
         camY = this.player.eyeY;
@@ -781,7 +787,7 @@
       this.renderer.render({
         world: this.world,
         camX, camY, camZ, yaw, pitch, fovDeg,
-        renderDist: this.state === 'title' ? 4 : this.settings.renderDist,
+        renderDist: this.state === 'title' ? 5 : this.settings.renderDist,
         timeSec: this.timeSec,
         timeOfDay: this.timeOfDay,
         underwater,
@@ -792,6 +798,7 @@
         horrorBoxes: this.state !== 'title' ? this.horror.collectBoxes() : null,
         flashlight: this.state !== 'title' ? this.horror.flashlightPower : 0,
         gridPower: this.state !== 'title' ? this.horror.gridPower : 1.0,
+        redAlert: this.state !== 'title' ? this.horror.redAlert : 0.0,
         heldItemId: this.player.heldItemId,
         swingAnim: this.player.swingAnim,
         walkBob: this.player.walkBob,
